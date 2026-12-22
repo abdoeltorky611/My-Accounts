@@ -37,7 +37,9 @@ MyAccountsNative.deviceInfo();  // '{"sdkInt":36,"release":"16","manufacturer":"
 
 MyAccountsNative.shareImage(dataUrl, "receipt.png");  // شيت المشاركة
 MyAccountsNative.saveImage(dataUrl, "receipt.png");   // الصور: Pictures/My Accounts
-MyAccountsNative.saveFile(dataUrl, "backup.json");    // التنزيلات: Downloads/My Accounts
+MyAccountsNative.saveFile(dataUrl, "backup.json");    // التنزيلات: Download/My Accounts
+MyAccountsNative.copyText("نص");                       // نسخ للنظام clipboard
+MyAccountsNative.reportProblem("saveFile", "سبب");     // تبلّغ الصفحة عن فشل حصل عندها
 ```
 
 - التلاتة بياخدوا data URL كامل بالـ mime prefix، وبيرجّعوا `true` لو الطلب اتقبل، و`false` لو اترفض قبل ما يبدأ (مش data URL، أو أكبر من الحد، أو الصفحة مش صفحة التطبيق). الرفض بيتبعت كمان على الحدث بالسبب.
@@ -53,7 +55,8 @@ MyAccountsNative.saveFile(dataUrl, "backup.json");    // التنزيلات: Dow
 | `via` | المسار اللي اتنفذ: `mediastore` أو `legacy` أو `cache-share` أو `chooser` |
 | `warning` | موجود لما `via` يساوي `cache-share`: سبب فشل الحفظ في المعرض |
 | `path` | المسار اللي المفروض يكون فيه الملف، مثل `Download/My Accounts/myaccounts-backup-2026-12-22.json` |
-| `size` | عدد بايتات الملف المحفوظ |
+| `action` | اسم الدالة اللي اتنفذت: `saveImage` للصور و`saveFile` للملفات و`copyText` للنسخ، فالرسالة تتبع الاسم مش الحالة |
+| `size` | بايتات الملف المحفوظ، وللنسخ عدد الحروف |
 
 ```js
 window.addEventListener("myaccounts-native-result", function (e) {
@@ -63,7 +66,9 @@ window.addEventListener("myaccounts-native-result", function (e) {
 
 ونفس الكائن بيتحط في `window.__myAccountsNativeResult`، ولو فيه `window.onMyAccountsNativeResult` هيتنادى برضه.
 
-الحفظ مش بيقول «تم» غير بعد ما يقرا السجل اللي اتكتب فعلًا ويتأكد إن الاسم والحجم مطابقين وإن `IS_PENDING` اتقفل. لو أي خطوة فشلت، بيجرّب المسار من غير فولدر (`Download` بدل `Download/My Accounts`، و`Pictures` بدل `Pictures/My Accounts`)، وبعدين بيرجع للكاش. رسالة الخطأ بتبدأ باسم الخطوة: `insert:` أو `write:` أو `finalize:` أو `verify:` أو `legacy:` أو `cache:`.
+الحفظ مش بيقول «تم» غير بعد ما يقرا السجل اللي اتكتب فعلًا ويتأكد إن الاسم والحجم مطابقين وإن `IS_PENDING` اتقفل، وكمان بيدوّر على الملف باسمه جوه المجموعة عشان يتأكد إنه ظاهر زي أي تطبيق تاني شايفه. لو أي خطوة فشلت، بيجرّب المسار من غير فولدر (`Download` بدل `Download/My Accounts`، و`Pictures` بدل `Pictures/My Accounts`)، وبعدين بيرجع للكاش. رسالة الخطأ بتبدأ باسم الخطوة: `insert:` أو `write:` أو `finalize:` أو `verify:` أو `legacy:` أو `cache:`.
+
+النسخ (`copyText`) بيحط النص في clipboard النظام ويقراه تاني، و`ok` بيبقى true بس لو النص اللي في الـ clipboard مطابق لللي اتبعت. والطول الحقيقي في `size`.
 
 ولو حصل خطأ في الصفحة نفسها قبل ما تنادي التطبيق، تقدر تبعته بـ `MyAccountsNative.reportProblem(action, message)`.
 
@@ -74,7 +79,7 @@ window.addEventListener("myaccounts-native-result", function (e) {
 ## البناء
 
 - `package`: `com.abdo.myaccounts`
-- `minSdk 24` · `targetSdk 34` · `versionName 1.4`
+- `minSdk 24` · `targetSdk 34` · `versionName 1.5`
 - كل push على `main` بيبني APK على GitHub Actions، بيرفعها كـ artifact وبيحدّث release باسم `latest`.
 - التوقيع: `KEYSTORE_B64` و`KEYSTORE_PASSWORD` في إعدادات الريبو. من غيرهم البناء بيشتغل بس بمفتاح مؤقت ومش هيعمل تحديث فوق تسطيب قديم.
 - البناء محليًا: `gradle assembleDebug`
