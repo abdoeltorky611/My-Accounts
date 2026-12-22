@@ -52,6 +52,8 @@ MyAccountsNative.saveFile(dataUrl, "backup.json");    // التنزيلات: Dow
 | `error` | سبب الفشل، بالشكل `java.lang.ClassName: message` |
 | `via` | المسار اللي اتنفذ: `mediastore` أو `legacy` أو `cache-share` أو `chooser` |
 | `warning` | موجود لما `via` يساوي `cache-share`: سبب فشل الحفظ في المعرض |
+| `path` | المسار اللي المفروض يكون فيه الملف، مثل `Download/My Accounts/myaccounts-backup-2026-12-22.json` |
+| `size` | عدد بايتات الملف المحفوظ |
 
 ```js
 window.addEventListener("myaccounts-native-result", function (e) {
@@ -61,6 +63,10 @@ window.addEventListener("myaccounts-native-result", function (e) {
 
 ونفس الكائن بيتحط في `window.__myAccountsNativeResult`، ولو فيه `window.onMyAccountsNativeResult` هيتنادى برضه.
 
+الحفظ مش بيقول «تم» غير بعد ما يقرا السجل اللي اتكتب فعلًا ويتأكد إن الاسم والحجم مطابقين وإن `IS_PENDING` اتقفل. لو أي خطوة فشلت، بيجرّب المسار من غير فولدر (`Download` بدل `Download/My Accounts`، و`Pictures` بدل `Pictures/My Accounts`)، وبعدين بيرجع للكاش. رسالة الخطأ بتبدأ باسم الخطوة: `insert:` أو `write:` أو `finalize:` أو `verify:` أو `legacy:` أو `cache:`.
+
+ولو حصل خطأ في الصفحة نفسها قبل ما تنادي التطبيق، تقدر تبعته بـ `MyAccountsNative.reportProblem(action, message)`.
+
 `ok: true` مع `via: "mediastore"` أو `"legacy"` معناها الصورة في المعرض فعلًا. `via: "cache-share"` معناها إن الحفظ في المعرض فشل، فالملف اتحفظ مؤقتًا في كاش التطبيق وشيت المشاركة اتفتح، والسبب في `warning`. المشاركة نفسها مفيش تأكيد إن حد اختار تطبيق.
 
 الحفظ بيستخدم MediaStore على أندرويد 10+ (بـ `VOLUME_EXTERNAL_PRIMARY` و`IS_PENDING`)، وعلى 7–9 بيطلب صلاحية التخزين مرة واحدة. الصور المؤقتة بتتنضف لوحدها بعد ساعة.
@@ -68,7 +74,7 @@ window.addEventListener("myaccounts-native-result", function (e) {
 ## البناء
 
 - `package`: `com.abdo.myaccounts`
-- `minSdk 24` · `targetSdk 34` · `versionName 1.3`
+- `minSdk 24` · `targetSdk 34` · `versionName 1.4`
 - كل push على `main` بيبني APK على GitHub Actions، بيرفعها كـ artifact وبيحدّث release باسم `latest`.
 - التوقيع: `KEYSTORE_B64` و`KEYSTORE_PASSWORD` في إعدادات الريبو. من غيرهم البناء بيشتغل بس بمفتاح مؤقت ومش هيعمل تحديث فوق تسطيب قديم.
 - البناء محليًا: `gradle assembleDebug`
