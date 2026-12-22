@@ -75,6 +75,7 @@ public class MainActivity extends Activity {
     private byte[] pendingSaveBytes;
     private String pendingSaveName;
     private String pendingSaveMime;
+    private String pendingSaveMode;
 
     private static final class Decoded {
         byte[] bytes;
@@ -114,7 +115,7 @@ public class MainActivity extends Activity {
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         String userAgent = settings.getUserAgentString();
         if (userAgent != null) {
-            settings.setUserAgentString(userAgent + " MyAccountsAndroid/1.1");
+            settings.setUserAgentString(userAgent + " MyAccountsAndroid/1.2");
         }
 
         CookieManager.getInstance().setAcceptCookie(true);
@@ -188,16 +189,17 @@ public class MainActivity extends Activity {
                 }
                 String lower = url.toLowerCase(Locale.US);
                 if (lower.startsWith("data:")) {
-                    handleImage("save", url, "download");
+                    handlePayload(lower.startsWith("data:image/") ? "saveImage" : "saveFile", url, "download");
                     return;
                 }
                 if (lower.startsWith("blob:")) {
-                    String js = "(function(){try{fetch(" + JSONObject.quote(url)
-                            + ").then(function(r){return r.blob();}).then(function(b){"
-                            + "var fr=new FileReader();fr.onload=function(){try{"
-                            + BRIDGE_NAME + ".saveImage(fr.result,'download');"
-                            + "}catch(e){}};fr.readAsDataURL(b);}).catch(function(){});"
-                            + "}catch(e){}})();";
+                    String js = "(function(){try{fetch(" + JSONObject.quote(url) + ")"
+                            + ".then(function(r){return r.blob();})"
+                            + ".then(function(b){var fr=new FileReader();fr.onload=function(){"
+                            + "var d=fr.result;var n='download';"
+                            + "try{if(String(b.type).indexOf('image/')===0){" + BRIDGE_NAME + ".saveImage(d,n);}"
+                            + "else{" + BRIDGE_NAME + ".saveFile(d,n);}}catch(e){}};fr.readAsDataURL(b);})"
+                            + ".catch(function(){});}catch(e){}})();";
                     webView.evaluateJavascript(js, null);
                     return;
                 }
@@ -223,34 +225,39 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean shareImage(String dataUrl, String filename) {
-            return handleImage("share", dataUrl, filename);
+            return handlePayload("shareImage", dataUrl, filename);
         }
 
         @JavascriptInterface
         public boolean saveImage(String dataUrl, String filename) {
-            return handleImage("save", dataUrl, filename);
+            return handlePayload("saveImage", dataUrl, filename);
+        }
+
+        @JavascriptInterface
+        public boolean saveFile(String dataUrl, String filename) {
+            return handlePayload("saveFile", dataUrl, filename);
         }
     }
 
-    private boolean handleImage(final String action, final String dataUrl, final String filename) {
+    private boolean handlePayload(final String mode, final String dataUrl, final String filename) {
         if (!isTrustedPage()) {
-            notifyResult(action, false, null, "untrusted page");
+            notifyResult(mode, false, null, "untrusted page");
             return false;
         }
         if (dataUrl == null || dataUrl.length() < 12) {
-            notifyResult(action, false, null, "empty image");
+            notifyResult(mode, false, null, "empty payload");
             return false;
         }
         if (dataUrl.length() > MAX_DATA_URL_CHARS) {
-            notifyResult(action, false, null, "image too large");
+            notifyResult(mode, false, null, "payload too large");
             return false;
         }
-        final Decoded decoded = decodeDataUrl(dataUrl, filename);
+        final Decoded decoded = decodeDataUrl(dataUrl, filename, "saveFile".equals(mode));
         if (decoded == null) {
-            notifyResult(action, false, null, "unsupported data url");
+            notifyResult(mode, false, null, "unsupported data url");
             return false;
         }
-        if ("share".equals(action)) {
+        if ("shareImage".equals(mode)) {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
@@ -264,7 +271,11 @@ public class MainActivity extends Activity {
             io.execute(new Runnable() {
                 @Override
                 public void run() {
-                    doSave(decoded);
+                    if ("saveFile".equals(mode)) {
+                        doSaveFile(decoded);
+                    } else {
+                        doSave(decoded);
+                    }
                 }
             });
             return true;
@@ -272,6 +283,7 @@ public class MainActivity extends Activity {
         pendingSaveBytes = decoded.bytes;
         pendingSaveName = decoded.name;
         pendingSaveMime = decoded.mime;
+        pendingSaveMode = mode;
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
@@ -294,7 +306,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private Decoded decodeDataUrl(String dataUrl, String filename) {
+    private Decoded decodeDataUrl(String dataUrl, String filename, boolean keepMime) {
         try {
             int comma = dataUrl.indexOf(',');
             if (comma < 0) {
@@ -302,13 +314,16 @@ public class MainActivity extends Activity {
             }
             String header = dataUrl.substring(0, comma);
             String payload = dataUrl.substring(comma + 1);
-            String mime = "image/png";
+            String mime = keepMime ? "application/octet-stream" : "image/png";
             int colon = header.indexOf(':');
             int semi = header.indexOf(';');
             if (colon >= 0 && semi > colon) {
-                mime = header.substring(colon + 1, semi).trim();
+                String declared = header.substring(colon + 1, semi).trim();
+                if (!declared.isEmpty()) {
+                    mime = declared;
+                }
             }
-            if (mime.isEmpty() || !mime.toLowerCase(Locale.US).startsWith("image/")) {
+            if (!keepMime && !mime.toLowerCase(Locale.US).startsWith("image/")) {
                 mime = "image/png";
             }
             byte[] bytes;
@@ -344,7 +359,25 @@ public class MainActivity extends Activity {
         if (m.contains("heic")) {
             return ".heic";
         }
-        return ".png";
+        if (m.contains("png")) {
+            return ".png";
+        }
+        if (m.contains("pdf")) {
+            return ".pdf";
+        }
+        if (m.contains("json")) {
+            return ".json";
+        }
+        if (m.contains("csv")) {
+            return ".csv";
+        }
+        if (m.contains("zip")) {
+            return ".zip";
+        }
+        if (m.contains("text") || m.contains("plain")) {
+            return ".txt";
+        }
+        return ".bin";
     }
 
     private static String buildFileName(String filename, String mime) {
@@ -375,7 +408,7 @@ public class MainActivity extends Activity {
         try {
             File dir = new File(getCacheDir(), "shared");
             if (!dir.exists() && !dir.mkdirs()) {
-                notifyResult("share", false, null, "cache unavailable");
+                notifyResult("shareImage", false, null, "cache unavailable");
                 return;
             }
             purgeOld(dir);
@@ -393,9 +426,9 @@ public class MainActivity extends Activity {
             Intent chooser = Intent.createChooser(send, "\u0645\u0634\u0627\u0631\u0643\u0629 \u0627\u0644\u0635\u0648\u0631\u0629");
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(chooser);
-            notifyResult("share", true, uri.toString(), null);
+            notifyResult("shareImage", true, uri.toString(), null);
         } catch (Throwable t) {
-            notifyResult("share", false, null, t.getClass().getSimpleName());
+            notifyResult("shareImage", false, null, t.getClass().getSimpleName());
             toast("\u0645\u0634 \u0642\u0627\u062f\u0631 \u0623\u0634\u0627\u0631\u0643 \u0627\u0644\u0635\u0648\u0631\u0629");
         }
     }
@@ -411,13 +444,13 @@ public class MainActivity extends Activity {
                 values.put(MediaStore.Images.Media.IS_PENDING, 1);
                 Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
                 if (uri == null) {
-                    notifyResult("save", false, null, "insert failed");
+                    notifyResult("saveImage", false, null, "insert failed");
                     return;
                 }
                 OutputStream os = resolver.openOutputStream(uri);
                 if (os == null) {
                     resolver.delete(uri, null, null);
-                    notifyResult("save", false, null, "open failed");
+                    notifyResult("saveImage", false, null, "open failed");
                     return;
                 }
                 os.write(decoded.bytes);
@@ -426,12 +459,12 @@ public class MainActivity extends Activity {
                 ContentValues done = new ContentValues();
                 done.put(MediaStore.Images.Media.IS_PENDING, 0);
                 resolver.update(uri, done, null, null);
-                notifyResult("save", true, uri.toString(), null);
+                notifyResult("saveImage", true, uri.toString(), null);
                 return;
             }
             File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), ALBUM);
             if (!dir.exists() && !dir.mkdirs()) {
-                notifyResult("save", false, null, "folder unavailable");
+                notifyResult("saveImage", false, null, "folder unavailable");
                 toast("\u0645\u0634 \u0642\u0627\u062f\u0631 \u0623\u062d\u0641\u0638 \u0627\u0644\u0635\u0648\u0631\u0629");
                 return;
             }
@@ -442,10 +475,58 @@ public class MainActivity extends Activity {
             fos.close();
             MediaScannerConnection.scanFile(this, new String[]{out.getAbsolutePath()},
                     new String[]{decoded.mime}, null);
-            notifyResult("save", true, Uri.fromFile(out).toString(), null);
+            notifyResult("saveImage", true, Uri.fromFile(out).toString(), null);
         } catch (Throwable t) {
-            notifyResult("save", false, null, t.getClass().getSimpleName());
+            notifyResult("saveImage", false, null, t.getClass().getSimpleName());
             toast("\u0645\u0634 \u0642\u0627\u062f\u0631 \u0623\u062d\u0641\u0638 \u0627\u0644\u0635\u0648\u0631\u0629");
+        }
+    }
+
+    private void doSaveFile(Decoded decoded) {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentResolver resolver = getContentResolver();
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, decoded.name);
+                values.put(MediaStore.Downloads.MIME_TYPE, decoded.mime);
+                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + ALBUM);
+                values.put(MediaStore.Downloads.IS_PENDING, 1);
+                Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) {
+                    notifyResult("saveFile", false, null, "insert failed");
+                    return;
+                }
+                OutputStream os = resolver.openOutputStream(uri);
+                if (os == null) {
+                    resolver.delete(uri, null, null);
+                    notifyResult("saveFile", false, null, "open failed");
+                    return;
+                }
+                os.write(decoded.bytes);
+                os.flush();
+                os.close();
+                ContentValues done = new ContentValues();
+                done.put(MediaStore.Downloads.IS_PENDING, 0);
+                resolver.update(uri, done, null, null);
+                notifyResult("saveFile", true, uri.toString(), null);
+                return;
+            }
+            File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), ALBUM);
+            if (!dir.exists() && !dir.mkdirs()) {
+                notifyResult("saveFile", false, null, "folder unavailable");
+                return;
+            }
+            File out = new File(dir, decoded.name);
+            FileOutputStream fos = new FileOutputStream(out);
+            fos.write(decoded.bytes);
+            fos.flush();
+            fos.close();
+            MediaScannerConnection.scanFile(this, new String[]{out.getAbsolutePath()},
+                    new String[]{decoded.mime}, null);
+            notifyResult("saveFile", true, Uri.fromFile(out).toString(), null);
+        } catch (Throwable t) {
+            notifyResult("saveFile", false, null, t.getClass().getSimpleName());
+            toast("\u0645\u0634 \u0642\u0627\u062f\u0631 \u0623\u062d\u0641\u0638 \u0627\u0644\u0645\u0644\u0641");
         }
     }
 
@@ -511,6 +592,7 @@ public class MainActivity extends Activity {
         if (requestCode == REQ_WRITE_STORAGE) {
             boolean granted = grantResults != null && grantResults.length > 0
                     && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            final String mode = pendingSaveMode;
             if (granted && pendingSaveBytes != null) {
                 final Decoded decoded = new Decoded();
                 decoded.bytes = pendingSaveBytes;
@@ -519,16 +601,20 @@ public class MainActivity extends Activity {
                 io.execute(new Runnable() {
                     @Override
                     public void run() {
-                        doSave(decoded);
+                        if ("saveFile".equals(mode)) {
+                            doSaveFile(decoded);
+                        } else {
+                            doSave(decoded);
+                        }
                     }
                 });
             } else if (!granted) {
-                notifyResult("save", false, null, "permission denied");
-                toast("\u0645\u062d\u062a\u0627\u062c \u0635\u0644\u0627\u062d\u064a\u0629 \u0627\u0644\u062a\u062e\u0632\u064a\u0646 \u0639\u0634\u0627\u0646 \u0623\u062d\u0641\u0638 \u0627\u0644\u0635\u0648\u0631\u0629");
+                notifyResult(mode == null ? "saveImage" : mode, false, null, "permission denied");
             }
             pendingSaveBytes = null;
             pendingSaveName = null;
             pendingSaveMime = null;
+            pendingSaveMode = null;
             return;
         }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
