@@ -7,6 +7,7 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.media.MediaScannerConnection;
@@ -219,7 +220,7 @@ public class MainActivity extends Activity {
                             + "var d=fr.result;var n='download';"
                             + "try{if(String(b.type).indexOf('image/')===0){" + BRIDGE_NAME + ".saveImage(d,n);}"
                             + "else{" + BRIDGE_NAME + ".saveFile(d,n);}}catch(e){}};fr.readAsDataURL(b);})"
-                            + ".catch(function(){});}catch(e){}})();";
+                            + ".catch(function(e){try{" + BRIDGE_NAME + ".reportProblem('saveFile','blob fetch failed: '+String(e));}catch(x){}});}catch(e){}})();";
                     webView.evaluateJavascript(js, null);
                     return;
                 }
@@ -257,6 +258,17 @@ public class MainActivity extends Activity {
             } catch (Throwable t) {
                 return "{\"sdkInt\":" + Build.VERSION.SDK_INT + ",\"error\":"
                         + JSONObject.quote(describe(t)) + "}";
+            }
+        }
+
+        @JavascriptInterface
+        public boolean reportProblem(String action, String message) {
+            try {
+                notifyResult(action == null ? "saveFile" : action, false, null,
+                        message == null ? "reported by the page" : message, null, null);
+                return true;
+            } catch (Throwable t) {
+                return false;
             }
         }
 
@@ -410,153 +422,203 @@ public class MainActivity extends Activity {
     }
 
     private void saveImageNow(Decoded decoded) {
-        String failure = null;
-        try {
-            if (Build.VERSION.SDK_INT >= 29) {
-                ContentResolver resolver = getContentResolver();
-                ContentValues values = new ContentValues();
-                values.put(MediaStore.Images.Media.DISPLAY_NAME, decoded.name);
-                values.put(MediaStore.Images.Media.MIME_TYPE, decoded.mime);
-                values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/" + ALBUM);
-                values.put(MediaStore.Images.Media.IS_PENDING, 1);
-                Uri collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-                Uri uri = resolver.insert(collection, values);
-                if (uri == null) {
-                    failure = "mediastore insert returned null uri (sdk=" + Build.VERSION.SDK_INT
-                            + ", volume=external_primary, rel=" + Environment.DIRECTORY_PICTURES + "/" + ALBUM
-                            + ", mime=" + decoded.mime + ", name=" + decoded.name
-                            + ", bytes=" + decoded.bytes.length + ")";
-                } else {
-                    OutputStream os = null;
-                    try {
-                        os = resolver.openOutputStream(uri);
-                        if (os == null) {
-                            failure = "mediastore openOutputStream returned null (uri=" + uri + ")";
-                        } else {
-                            os.write(decoded.bytes);
-                            os.flush();
-                        }
-                    } finally {
-                        if (os != null) {
-                            try {
-                                os.close();
-                            } catch (Throwable ignored) {
-                            }
-                        }
-                    }
-                    if (failure == null) {
-                        ContentValues done = new ContentValues();
-                        done.put(MediaStore.Images.Media.IS_PENDING, 0);
-                        resolver.update(uri, done, null, null);
-                        notifyResult("saveImage", true, uri.toString(), null, "mediastore", null);
-                        return;
-                    }
-                    try {
-                        resolver.delete(uri, null, null);
-                    } catch (Throwable ignored) {
-                    }
-                }
-            } else {
-                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), ALBUM);
-                if (!dir.exists() && !dir.mkdirs()) {
-                    failure = "legacy mkdir failed: " + dir.getAbsolutePath();
-                } else {
-                    File out = new File(dir, decoded.name);
-                    FileOutputStream fos = new FileOutputStream(out);
-                    try {
-                        fos.write(decoded.bytes);
-                        fos.flush();
-                    } finally {
-                        try {
-                            fos.close();
-                        } catch (Throwable ignored) {
-                        }
-                    }
-                    MediaScannerConnection.scanFile(this, new String[]{out.getAbsolutePath()},
-                            new String[]{decoded.mime}, null);
-                    notifyResult("saveImage", true, Uri.fromFile(out).toString(), null, "legacy", null);
+        if (Build.VERSION.SDK_INT >= 29) {
+            String firstFailure = null;
+            String[] paths = new String[]{
+                    Environment.DIRECTORY_PICTURES + "/" + ALBUM,
+                    Environment.DIRECTORY_PICTURES
+            };
+            for (String relativePath : paths) {
+                String failure = tryMediaStore(decoded, "saveImage", false, relativePath);
+                if (failure == null) {
                     return;
                 }
+                if (firstFailure == null) {
+                    firstFailure = failure;
+                }
             }
-        } catch (Throwable t) {
-            failure = "storage failed: " + describe(t);
+            cacheAndShare(decoded, "saveImage", firstFailure);
+            return;
         }
-        cacheAndShare(decoded, "saveImage", failure);
+        String failure = writeLegacy(decoded, "saveImage", Environment.DIRECTORY_PICTURES);
+        if (failure != null) {
+            cacheAndShare(decoded, "saveImage", failure);
+        }
     }
 
     private void saveFileNow(Decoded decoded) {
-        String failure = null;
-        try {
-            if (Build.VERSION.SDK_INT >= 29) {
-                ContentResolver resolver = getContentResolver();
-                ContentValues values = new ContentValues();
-                values.put(MediaStore.Downloads.DISPLAY_NAME, decoded.name);
-                values.put(MediaStore.Downloads.MIME_TYPE, decoded.mime);
-                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + ALBUM);
-                values.put(MediaStore.Downloads.IS_PENDING, 1);
-                Uri collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-                Uri uri = resolver.insert(collection, values);
-                if (uri == null) {
-                    failure = "mediastore insert returned null uri (sdk=" + Build.VERSION.SDK_INT
-                            + ", volume=external_primary, rel=" + Environment.DIRECTORY_DOWNLOADS + "/" + ALBUM
-                            + ", mime=" + decoded.mime + ", name=" + decoded.name
-                            + ", bytes=" + decoded.bytes.length + ")";
-                } else {
-                    OutputStream os = null;
-                    try {
-                        os = resolver.openOutputStream(uri);
-                        if (os == null) {
-                            failure = "mediastore openOutputStream returned null (uri=" + uri + ")";
-                        } else {
-                            os.write(decoded.bytes);
-                            os.flush();
-                        }
-                    } finally {
-                        if (os != null) {
-                            try {
-                                os.close();
-                            } catch (Throwable ignored) {
-                            }
-                        }
-                    }
-                    if (failure == null) {
-                        ContentValues done = new ContentValues();
-                        done.put(MediaStore.Downloads.IS_PENDING, 0);
-                        resolver.update(uri, done, null, null);
-                        notifyResult("saveFile", true, uri.toString(), null, "mediastore", null);
-                        return;
-                    }
-                    try {
-                        resolver.delete(uri, null, null);
-                    } catch (Throwable ignored) {
-                    }
-                }
-            } else {
-                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), ALBUM);
-                if (!dir.exists() && !dir.mkdirs()) {
-                    failure = "legacy mkdir failed: " + dir.getAbsolutePath();
-                } else {
-                    File out = new File(dir, decoded.name);
-                    FileOutputStream fos = new FileOutputStream(out);
-                    try {
-                        fos.write(decoded.bytes);
-                        fos.flush();
-                    } finally {
-                        try {
-                            fos.close();
-                        } catch (Throwable ignored) {
-                        }
-                    }
-                    MediaScannerConnection.scanFile(this, new String[]{out.getAbsolutePath()},
-                            new String[]{decoded.mime}, null);
-                    notifyResult("saveFile", true, Uri.fromFile(out).toString(), null, "legacy", null);
+        if (Build.VERSION.SDK_INT >= 29) {
+            String firstFailure = null;
+            String[] paths = new String[]{
+                    Environment.DIRECTORY_DOWNLOADS + "/" + ALBUM,
+                    Environment.DIRECTORY_DOWNLOADS
+            };
+            for (String relativePath : paths) {
+                String failure = tryMediaStore(decoded, "saveFile", true, relativePath);
+                if (failure == null) {
                     return;
+                }
+                if (firstFailure == null) {
+                    firstFailure = failure;
+                }
+            }
+            cacheAndShare(decoded, "saveFile", firstFailure);
+            return;
+        }
+        String failure = writeLegacy(decoded, "saveFile", Environment.DIRECTORY_DOWNLOADS);
+        if (failure != null) {
+            cacheAndShare(decoded, "saveFile", failure);
+        }
+    }
+
+    /** Writes one MediaStore row, reads it back, and reports. Null means written and verified. */
+    private String tryMediaStore(Decoded decoded, String mode, boolean isFile, String relativePath) {
+        Uri[] collections = isFile
+                ? new Uri[]{MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                            MediaStore.Downloads.EXTERNAL_CONTENT_URI}
+                : new Uri[]{MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                            MediaStore.Images.Media.EXTERNAL_CONTENT_URI};
+        ContentResolver resolver = getContentResolver();
+        Uri uri = null;
+        StringBuilder insertNote = new StringBuilder();
+        for (Uri collection : collections) {
+            try {
+                ContentValues values = new ContentValues();
+                if (isFile) {
+                    values.put(MediaStore.Downloads.DISPLAY_NAME, decoded.name);
+                    values.put(MediaStore.Downloads.MIME_TYPE, decoded.mime);
+                    values.put(MediaStore.Downloads.RELATIVE_PATH, relativePath);
+                    values.put(MediaStore.Downloads.IS_PENDING, 1);
+                } else {
+                    values.put(MediaStore.Images.Media.DISPLAY_NAME, decoded.name);
+                    values.put(MediaStore.Images.Media.MIME_TYPE, decoded.mime);
+                    values.put(MediaStore.Images.Media.RELATIVE_PATH, relativePath);
+                    values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                }
+                uri = resolver.insert(collection, values);
+                if (uri != null) {
+                    break;
+                }
+                insertNote.append("insert returned null uri on ").append(collection).append("; ");
+            } catch (Throwable t) {
+                insertNote.append("insert threw on ").append(collection).append(": ").append(describe(t)).append("; ");
+                uri = null;
+            }
+        }
+        if (uri == null) {
+            return "insert: " + insertNote + "rel=" + relativePath + ", mime=" + decoded.mime
+                    + ", name=" + decoded.name + ", bytes=" + decoded.bytes.length;
+        }
+        try {
+            OutputStream os = resolver.openOutputStream(uri);
+            if (os == null) {
+                return "write: openOutputStream returned null (uri=" + uri + ")";
+            }
+            try {
+                os.write(decoded.bytes);
+                os.flush();
+            } finally {
+                try {
+                    os.close();
+                } catch (Throwable ignored) {
                 }
             }
         } catch (Throwable t) {
-            failure = "storage failed: " + describe(t);
+            try {
+                resolver.delete(uri, null, null);
+            } catch (Throwable ignored) {
+            }
+            return "write: " + describe(t) + " (uri=" + uri + ")";
         }
-        cacheAndShare(decoded, "saveFile", failure);
+        try {
+            ContentValues done = new ContentValues();
+            if (isFile) {
+                done.put(MediaStore.Downloads.IS_PENDING, 0);
+            } else {
+                done.put(MediaStore.Images.Media.IS_PENDING, 0);
+            }
+            int rows = resolver.update(uri, done, null, null);
+            if (rows < 1) {
+                return "finalize: IS_PENDING update affected " + rows + " rows (uri=" + uri + ")";
+            }
+        } catch (Throwable t) {
+            return "finalize: " + describe(t) + " (uri=" + uri + ")";
+        }
+        String verifyFailure = verifyRow(uri, decoded);
+        if (verifyFailure != null) {
+            return "verify: " + verifyFailure + " (uri=" + uri + ", rel=" + relativePath + ")";
+        }
+        notifyResult(mode, true, uri.toString(), null, "mediastore", null,
+                relativePath + "/" + decoded.name, decoded.bytes.length);
+        return null;
+    }
+
+    private String verifyRow(Uri uri, Decoded decoded) {
+        Cursor cursor = null;
+        try {
+            cursor = getContentResolver().query(uri,
+                    new String[]{MediaStore.MediaColumns.DISPLAY_NAME,
+                                 MediaStore.MediaColumns.SIZE,
+                                 MediaStore.MediaColumns.IS_PENDING},
+                    null, null, null);
+            if (cursor == null) {
+                return "query returned null cursor";
+            }
+            if (!cursor.moveToFirst()) {
+                return "row missing after write";
+            }
+            String name = cursor.getString(0);
+            long size = cursor.getLong(1);
+            int pending = cursor.getInt(2);
+            if (size != decoded.bytes.length) {
+                return "size mismatch (row=" + size + ", expected=" + decoded.bytes.length
+                        + ", name=" + name + ")";
+            }
+            if (pending != 0) {
+                return "row still pending";
+            }
+            return null;
+        } catch (Throwable t) {
+            return "query failed: " + describe(t);
+        } finally {
+            if (cursor != null) {
+                try {
+                    cursor.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    private String writeLegacy(Decoded decoded, String mode, String directory) {
+        try {
+            File dir = new File(Environment.getExternalStoragePublicDirectory(directory), ALBUM);
+            if (!dir.exists() && !dir.mkdirs()) {
+                return "legacy: mkdir failed: " + dir.getAbsolutePath();
+            }
+            File out = new File(dir, decoded.name);
+            FileOutputStream fos = new FileOutputStream(out);
+            try {
+                fos.write(decoded.bytes);
+                fos.flush();
+            } finally {
+                try {
+                    fos.close();
+                } catch (Throwable ignored) {
+                }
+            }
+            if (!out.exists() || out.length() != decoded.bytes.length) {
+                return "legacy: verify failed (exists=" + out.exists() + ", length=" + out.length()
+                        + ", expected=" + decoded.bytes.length + ")";
+            }
+            MediaScannerConnection.scanFile(this, new String[]{out.getAbsolutePath()},
+                    new String[]{decoded.mime}, null);
+            notifyResult(mode, true, Uri.fromFile(out).toString(), null, "legacy", null,
+                    directory + "/" + ALBUM + "/" + decoded.name, decoded.bytes.length);
+            return null;
+        } catch (Throwable t) {
+            return "legacy: " + describe(t);
+        }
     }
 
     /** Last resort: keep the bytes in the app cache, expose them through FileProvider, open the share sheet. */
@@ -567,9 +629,10 @@ public class MainActivity extends Activity {
             boolean sheet = openChooser(uri, decoded.mime, decoded.name);
             notifyResult(mode, true, uri.toString(), null, "cache-share",
                     (reason == null ? "storage unavailable" : reason)
-                            + (sheet ? "; share sheet opened" : "; share sheet unavailable"));
+                            + (sheet ? "; share sheet opened" : "; share sheet unavailable"),
+                    "cache/shared/" + decoded.name, decoded.bytes.length);
         } catch (Throwable t) {
-            notifyResult(mode, false, null, "cache fallback failed: " + describe(t), null, reason);
+            notifyResult(mode, false, null, "cache: " + describe(t), null, reason);
         }
     }
 
@@ -632,12 +695,12 @@ public class MainActivity extends Activity {
                         startActivity(chooser);
                         notifyResult("shareImage", true, null, null, "chooser", null);
                     } catch (Throwable t) {
-                        notifyResult("shareImage", false, null, "no activity can share: " + describe(t), null, null);
+                        notifyResult("shareImage", false, null, "share: " + describe(t), null, null);
                     }
                 }
             });
         } catch (Throwable t) {
-            notifyResult("shareImage", false, null, "share failed: " + describe(t), null, null);
+            notifyResult("shareImage", false, null, "share: " + describe(t), null, null);
         }
     }
 
@@ -774,8 +837,14 @@ public class MainActivity extends Activity {
         return text.length() > 300 ? text.substring(0, 300) + "..." : text;
     }
 
+    private void notifyResult(String action, boolean ok, String uri,
+                              String error, String via, String warning) {
+        notifyResult(action, ok, uri, error, via, warning, null, -1);
+    }
+
     private void notifyResult(final String action, final boolean ok, final String uri,
-                              final String error, final String via, final String warning) {
+                              final String error, final String via, final String warning,
+                              final String path, final int size) {
         try {
             runOnUiThread(new Runnable() {
                 @Override
@@ -798,6 +867,12 @@ public class MainActivity extends Activity {
                         }
                         if (warning != null) {
                             detail.put("warning", warning);
+                        }
+                        if (path != null) {
+                            detail.put("path", path);
+                        }
+                        if (size >= 0) {
+                            detail.put("size", size);
                         }
                         String js = "(function(){var d=" + detail.toString() + ";"
                                 + "window.__myAccountsNativeResult=d;"
