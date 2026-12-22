@@ -29,35 +29,46 @@ https://abdoeltorky611.github.io/my-accounts-preview/
 
 ## الربط مع التطبيق (JS bridge)
 
-التطبيق بيعرّف للصفحة كائن اسمه `window.MyAccountsNative` (نسخة 1). لو موجود، الصفحة تقدر تطلب من الموبايل يحفظ أو يشارك بدل ما تعتمد على `navigator.share` أو تحميل من المتصفح.
+التطبيق بيعرّف للصفحة كائن اسمه `window.MyAccountsNative`. كل الدوال بترجّع على طول ومش بترمي أي استثناء.
 
 ```js
-if (window.MyAccountsNative && window.MyAccountsNative.version) {
-  MyAccountsNative.shareImage(dataUrl, "receipt.png");  // شيت المشاركة
-  MyAccountsNative.saveImage(dataUrl, "receipt.png");   // الصور: Pictures/My Accounts
-  MyAccountsNative.saveFile(dataUrl, "backup.json");    // التنزيلات: Downloads/My Accounts
-}
+MyAccountsNative.version();     // "1"
+MyAccountsNative.deviceInfo();  // '{"sdkInt":36,"release":"16","manufacturer":"...","model":"...","brand":"...","package":"com.abdo.myaccounts"}'
+
+MyAccountsNative.shareImage(dataUrl, "receipt.png");  // شيت المشاركة
+MyAccountsNative.saveImage(dataUrl, "receipt.png");   // الصور: Pictures/My Accounts
+MyAccountsNative.saveFile(dataUrl, "backup.json");    // التنزيلات: Downloads/My Accounts
 ```
 
-- التلاتة بياخدوا data URL كامل بالـ mime prefix، وبيرجّعوا `true` لو الطلب اتقبل، و`false` لو الإدخال مرفوض (مش data URL، أو أكبر من حد الحجم، أو الصفحة مش صفحة التطبيق).
-- النتيجة النهائية بترجع بعدين على الحدث `myaccounts-native-result`، والـ `detail` فيه `action` بقيمة `shareImage` أو `saveImage` أو `saveFile`، مع `ok` و`uri` و`error`:
+- التلاتة بياخدوا data URL كامل بالـ mime prefix، وبيرجّعوا `true` لو الطلب اتقبل، و`false` لو اترفض قبل ما يبدأ (مش data URL، أو أكبر من الحد، أو الصفحة مش صفحة التطبيق). الرفض بيتبعت كمان على الحدث بالسبب.
+- الحد: 4,000,000 حرف للصور والمشاركة، و12,000,000 حرف للملفات. لو الصورة أكبر من كده، رسالة الخطأ بتقول العدد الحقيقي: `payload too large: 5234567 characters (limit 4000000)`. الحل في الصفحة إنها تصغّر الصورة قبل الإرسال، مش إن التطبيق يستقبل أكبر.
+- النتيجة النهائية بترجع بعدين على الحدث `myaccounts-native-result`، والـ `detail` فيه:
+
+| الحقل | معناه |
+| --- | --- |
+| `action` | `shareImage` أو `saveImage` أو `saveFile` |
+| `ok` | `true` يعني اتنفذت فعلًا |
+| `uri` | مكان الملف (`content://...`) لما يكون معروف |
+| `error` | سبب الفشل، بالشكل `java.lang.ClassName: message` |
+| `via` | المسار اللي اتنفذ: `mediastore` أو `legacy` أو `cache-share` أو `chooser` |
+| `warning` | موجود لما `via` يساوي `cache-share`: سبب فشل الحفظ في المعرض |
 
 ```js
 window.addEventListener("myaccounts-native-result", function (e) {
-  // e.detail = { action: "saveImage", ok: true, uri: "content://..." }
+  // e.detail = { action: "saveImage", ok: true, via: "mediastore", uri: "content://..." }
 });
 ```
 
 ونفس الكائن بيتحط في `window.__myAccountsNativeResult`، ولو فيه `window.onMyAccountsNativeResult` هيتنادى برضه.
 
-`ok: true` معناها إن العملية اتنفذت فعلًا: الصورة اتحفظت في المعرض، أو الملف اتحفظ في التنزيلات، أو شيت المشاركة اتفتح. المشاركة نفسها مفيش تأكيد إن حد اختار تطبيق، فأي حاجة بعد فتح الشيت مش معروفة للتطبيق.
+`ok: true` مع `via: "mediastore"` أو `"legacy"` معناها الصورة في المعرض فعلًا. `via: "cache-share"` معناها إن الحفظ في المعرض فشل، فالملف اتحفظ مؤقتًا في كاش التطبيق وشيت المشاركة اتفتح، والسبب في `warning`. المشاركة نفسها مفيش تأكيد إن حد اختار تطبيق.
 
-الحفظ بيستخدم MediaStore على أندرويد 10+، وعلى 7–9 بيطلب صلاحية التخزين مرة واحدة. الصور المؤقتة للمشاركة بتتحفظ في كاش التطبيق وبتتنضف لوحدها.
+الحفظ بيستخدم MediaStore على أندرويد 10+ (بـ `VOLUME_EXTERNAL_PRIMARY` و`IS_PENDING`)، وعلى 7–9 بيطلب صلاحية التخزين مرة واحدة. الصور المؤقتة بتتنضف لوحدها بعد ساعة.
 
 ## البناء
 
 - `package`: `com.abdo.myaccounts`
-- `minSdk 24` · `targetSdk 34` · `versionName 1.2`
+- `minSdk 24` · `targetSdk 34` · `versionName 1.3`
 - كل push على `main` بيبني APK على GitHub Actions، بيرفعها كـ artifact وبيحدّث release باسم `latest`.
 - التوقيع: `KEYSTORE_B64` و`KEYSTORE_PASSWORD` في إعدادات الريبو. من غيرهم البناء بيشتغل بس بمفتاح مؤقت ومش هيعمل تحديث فوق تسطيب قديم.
 - البناء محليًا: `gradle assembleDebug`
