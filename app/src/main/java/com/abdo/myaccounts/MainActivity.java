@@ -20,6 +20,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -33,6 +34,8 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.ProgressBar;
 
 import androidx.core.content.FileProvider;
 
@@ -58,6 +61,7 @@ public class MainActivity extends Activity {
     private static final int IMAGE_MAX_CHARS = 4000000;
     private static final int FILE_MAX_CHARS = 12000000;
     private static final long CACHE_MAX_AGE_MS = 60L * 60L * 1000L;
+    private static final int SPLASH_MAX_MS = 8000;
 
     private static final String OFFLINE_HTML =
             "<!doctype html><html lang=\"ar\" dir=\"rtl\"><head><meta charset=\"utf-8\">"
@@ -74,6 +78,9 @@ public class MainActivity extends Activity {
             + "<a href=\"" + HOME_URL + "\">\u0625\u0639\u0627\u062f\u0629 \u0627\u0644\u0645\u062d\u0627\u0648\u0644\u0629</a>"
             + "</div></body></html>";
 
+    private FrameLayout root;
+    private View splash;
+    private Bundle restorePendingState;
     private WebView webView;
     private ValueCallback<Uri[]> pendingFileCallback;
     private ExecutorService io;
@@ -98,145 +105,245 @@ public class MainActivity extends Activity {
         io = Executors.newSingleThreadExecutor();
         installCrashReporter();
 
-        FrameLayout root = new FrameLayout(this);
+        root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor(BG));
         setContentView(root);
 
-        webView = new WebView(this);
-        root.addView(webView, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
-
-        WebSettings settings = webView.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
-        settings.setUseWideViewPort(true);
-        settings.setLoadWithOverviewMode(false);
-        settings.setSupportZoom(false);
-        settings.setBuiltInZoomControls(false);
-        settings.setDisplayZoomControls(false);
-        settings.setMediaPlaybackRequiresUserGesture(false);
-        settings.setAllowFileAccess(false);
-        settings.setAllowContentAccess(true);
-        settings.setJavaScriptCanOpenWindowsAutomatically(false);
-        settings.setSupportMultipleWindows(false);
-        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
-        String userAgent = settings.getUserAgentString();
-        if (userAgent != null) {
-            settings.setUserAgentString(userAgent + " MyAccountsAndroid/1.3");
-        }
-
-        CookieManager.getInstance().setAcceptCookie(true);
-
-        webView.setBackgroundColor(Color.parseColor(BG));
-        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
-
-        webView.addJavascriptInterface(new NativeBridge(), BRIDGE_NAME);
-
-        webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public void onPageStarted(WebView view, String url, Bitmap favicon) {
-                lastKnownUrl = url;
-            }
-
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                lastKnownUrl = url;
-            }
-
-            @Override
-            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
-                lastKnownUrl = url;
-            }
-
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return handleUri(request.getUrl());
-            }
-
-            @Override
-            @SuppressWarnings("deprecation")
-            public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                return handleUri(Uri.parse(url));
-            }
-
-            @Override
-            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request != null && request.isForMainFrame()) {
-                    showOffline(view);
-                }
-            }
-
-            @Override
-            @SuppressWarnings("deprecation")
-            public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
-                String current = view.getUrl();
-                if (failingUrl != null && failingUrl.equals(current)) {
-                    showOffline(view);
-                }
-            }
-        });
-
-        webView.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
-                                             FileChooserParams params) {
-                if (pendingFileCallback != null) {
-                    pendingFileCallback.onReceiveValue(null);
-                    pendingFileCallback = null;
-                }
-                pendingFileCallback = callback;
-                try {
-                    Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-                    intent.addCategory(Intent.CATEGORY_OPENABLE);
-                    intent.setType(pickMimeType(params));
-                    if (params != null && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
-                        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-                    }
-                    startActivityForResult(Intent.createChooser(intent, "\u0627\u062e\u062a\u064a\u0627\u0631 \u0645\u0644\u0641"),
-                            REQ_FILE_CHOOSER);
-                    return true;
-                } catch (Throwable notFound) {
-                    pendingFileCallback = null;
-                    return false;
-                }
-            }
-        });
-
-        webView.setDownloadListener(new DownloadListener() {
-            @Override
-            public void onDownloadStart(String url, String userAgent, String contentDisposition,
-                                        String mimetype, long contentLength) {
-                if (url == null) {
-                    return;
-                }
-                String lower = url.toLowerCase(Locale.US);
-                if (lower.startsWith("data:")) {
-                    dispatch(lower.startsWith("data:image/") ? "saveImage" : "saveFile", url, "download");
-                    return;
-                }
-                if (lower.startsWith("blob:")) {
-                    String js = "(function(){try{fetch(" + JSONObject.quote(url) + ")"
-                            + ".then(function(r){return r.blob();})"
-                            + ".then(function(b){var fr=new FileReader();fr.onload=function(){"
-                            + "var d=fr.result;var n='download';"
-                            + "try{if(String(b.type).indexOf('image/')===0){" + BRIDGE_NAME + ".saveImage(d,n);}"
-                            + "else{" + BRIDGE_NAME + ".saveFile(d,n);}}catch(e){}};fr.readAsDataURL(b);})"
-                            + ".catch(function(e){try{" + BRIDGE_NAME + ".reportProblem('saveFile','blob fetch failed: '+String(e));}catch(x){}});}catch(e){}})();";
-                    webView.evaluateJavascript(js, null);
-                    return;
-                }
-                openExternally(Uri.parse(url));
-            }
-        });
+        buildSplash(root);
 
         if (savedInstanceState != null) {
-            webView.restoreState(savedInstanceState);
+            restorePendingState = savedInstanceState;
         }
-        if (webView.getUrl() == null) {
-            webView.loadUrl(HOME_URL);
+
+        // The splash is on screen already. Creating a WebView is the slowest part of a cold
+        // start, so let the first frame paint before paying for it.
+        root.post(new Runnable() {
+            @Override
+            public void run() {
+                createWebView();
+            }
+        });
+    }
+
+    /** Builds the WebView once the splash is visible, so it cannot delay the first frame. */
+    private void createWebView() {
+        try {
+            if (isFinishing() || (Build.VERSION.SDK_INT >= 17 && isDestroyed())) {
+                return;
+            }
+            webView = new WebView(this);
+            root.addView(webView, 0, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+
+            WebSettings settings = webView.getSettings();
+            settings.setJavaScriptEnabled(true);
+            settings.setDomStorageEnabled(true);
+            settings.setDatabaseEnabled(true);
+            settings.setUseWideViewPort(true);
+            settings.setLoadWithOverviewMode(false);
+            settings.setSupportZoom(false);
+            settings.setBuiltInZoomControls(false);
+            settings.setDisplayZoomControls(false);
+            settings.setMediaPlaybackRequiresUserGesture(false);
+            settings.setAllowFileAccess(false);
+            settings.setAllowContentAccess(true);
+            settings.setJavaScriptCanOpenWindowsAutomatically(false);
+            settings.setSupportMultipleWindows(false);
+            // LOAD_DEFAULT honours the server's cache headers, so a warm start reads the document
+        // from the app's private disk cache and only revalidates when it is stale. Nothing here
+        // ever calls clearCache or forces a network round trip.
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+            String userAgent = settings.getUserAgentString();
+            if (userAgent != null) {
+                settings.setUserAgentString(userAgent + " MyAccountsAndroid/1.6");
+            }
+
+            CookieManager.getInstance().setAcceptCookie(true);
+
+            webView.setBackgroundColor(Color.parseColor(BG));
+            webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+
+            webView.addJavascriptInterface(new NativeBridge(), BRIDGE_NAME);
+
+            webView.setWebViewClient(new WebViewClient() {
+                @Override
+                public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                    lastKnownUrl = url;
+                }
+
+                @Override
+                public void onPageFinished(WebView view, String url) {
+                    lastKnownUrl = url;
+                    dismissSplash();
+                }
+
+                @Override
+                public void onPageCommitVisible(WebView view, String url) {
+                    lastKnownUrl = url;
+                    dismissSplash();
+                }
+
+                @Override
+                public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                    lastKnownUrl = url;
+                }
+
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    return handleUri(request.getUrl());
+                }
+
+                @Override
+                @SuppressWarnings("deprecation")
+                public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                    return handleUri(Uri.parse(url));
+                }
+
+                @Override
+                public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                    if (request != null && request.isForMainFrame()) {
+                        showOffline(view);
+                    }
+                    dismissSplash();
+                }
+
+                @Override
+                @SuppressWarnings("deprecation")
+                public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
+                    String current = view.getUrl();
+                    if (failingUrl != null && failingUrl.equals(current)) {
+                        showOffline(view);
+                    }
+                }
+            });
+
+            webView.setWebChromeClient(new WebChromeClient() {
+                @Override
+                public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                                 FileChooserParams params) {
+                    if (pendingFileCallback != null) {
+                        pendingFileCallback.onReceiveValue(null);
+                        pendingFileCallback = null;
+                    }
+                    pendingFileCallback = callback;
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        intent.setType(pickMimeType(params));
+                        if (params != null && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                        }
+                        startActivityForResult(Intent.createChooser(intent, "\u0627\u062e\u062a\u064a\u0627\u0631 \u0645\u0644\u0641"),
+                                REQ_FILE_CHOOSER);
+                        return true;
+                    } catch (Throwable notFound) {
+                        pendingFileCallback = null;
+                        return false;
+                    }
+                }
+            });
+
+            webView.setDownloadListener(new DownloadListener() {
+                @Override
+                public void onDownloadStart(String url, String userAgent, String contentDisposition,
+                                            String mimetype, long contentLength) {
+                    if (url == null) {
+                        return;
+                    }
+                    String lower = url.toLowerCase(Locale.US);
+                    if (lower.startsWith("data:")) {
+                        dispatch(lower.startsWith("data:image/") ? "saveImage" : "saveFile", url, "download");
+                        return;
+                    }
+                    if (lower.startsWith("blob:")) {
+                        String js = "(function(){try{fetch(" + JSONObject.quote(url) + ")"
+                                + ".then(function(r){return r.blob();})"
+                                + ".then(function(b){var fr=new FileReader();fr.onload=function(){"
+                                + "var d=fr.result;var n='download';"
+                                + "try{if(String(b.type).indexOf('image/')===0){" + BRIDGE_NAME + ".saveImage(d,n);}"
+                                + "else{" + BRIDGE_NAME + ".saveFile(d,n);}}catch(e){}};fr.readAsDataURL(b);})"
+                                + ".catch(function(e){try{" + BRIDGE_NAME + ".reportProblem('saveFile','blob fetch failed: '+String(e));}catch(x){}});}catch(e){}})();";
+                        webView.evaluateJavascript(js, null);
+                        return;
+                    }
+                    openExternally(Uri.parse(url));
+                }
+            });
+
+            if (restorePendingState != null) {
+                webView.restoreState(restorePendingState);
+                restorePendingState = null;
+            }
+            if (webView.getUrl() == null) {
+                webView.loadUrl(HOME_URL);
+            }
+            root.postDelayed(splashTimeout, SPLASH_MAX_MS);
+        } catch (Throwable t) {
+            dismissSplash();
         }
+    }
+
+    private void buildSplash(FrameLayout container) {
+        try {
+            FrameLayout overlay = new FrameLayout(this);
+            overlay.setBackgroundColor(Color.parseColor(BG));
+            float density = getResources().getDisplayMetrics().density;
+            int iconSize = (int) (88 * density);
+            ImageView icon = new ImageView(this);
+            icon.setImageResource(R.mipmap.ic_launcher);
+            FrameLayout.LayoutParams iconParams =
+                    new FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER);
+            overlay.addView(icon, iconParams);
+            int spinnerSize = (int) (26 * density);
+            ProgressBar spinner = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
+            FrameLayout.LayoutParams spinnerParams =
+                    new FrameLayout.LayoutParams(spinnerSize, spinnerSize, Gravity.CENTER);
+            spinnerParams.topMargin = iconSize + (int) (20 * density);
+            overlay.addView(spinner, spinnerParams);
+            container.addView(overlay, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+            splash = overlay;
+        } catch (Throwable t) {
+            splash = null;
+        }
+    }
+
+    private final Runnable splashTimeout = new Runnable() {
+        @Override
+        public void run() {
+            dismissSplash();
+        }
+    };
+
+    private void dismissSplash() {
+        final View view = splash;
+        if (view == null) {
+            return;
+        }
+        splash = null;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    view.animate().alpha(0f).setDuration(160).withEndAction(new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                view.setVisibility(View.GONE);
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    }).start();
+                } catch (Throwable t) {
+                    try {
+                        view.setVisibility(View.GONE);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        });
     }
 
     /** The object JavaScript sees as window.MyAccountsNative. No method may throw. */
