@@ -2,6 +2,10 @@ plugins {
     id 'com.android.application'
 }
 
+def keystorePath = System.getenv("KEYSTORE_PATH")
+def keystoreFile = keystorePath ? file(keystorePath) : null
+def hasKeystore = keystoreFile != null && keystoreFile.exists()
+
 android {
     namespace 'com.abdo.myaccounts'
     compileSdk 34
@@ -10,13 +14,32 @@ android {
         applicationId "com.abdo.myaccounts"
         minSdk 24
         targetSdk 34
-        versionCode 2
-        versionName "1.1"
+        versionCode 3
+        versionName "1.2"
+    }
+
+    if (hasKeystore) {
+        signingConfigs {
+            stable {
+                storeFile keystoreFile
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias "myaccounts"
+                keyPassword System.getenv("KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            if (hasKeystore) {
+                signingConfig signingConfigs.stable
+            }
+        }
         release {
             minifyEnabled false
+            if (hasKeystore) {
+                signingConfig signingConfigs.stable
+            }
         }
     }
 
