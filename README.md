@@ -27,9 +27,33 @@ https://abdoeltorky611.github.io/my-accounts-preview/
 
 الحسابات والإعدادات محفوظة على الموبايل نفسه (localStorage و IndexedDB)، مش على أي سيرفر. مسح بيانات التطبيق من إعدادات الأندرويد بيمسح الحسابات، فخُد نسخة احتياطية من جوه التطبيق قبل أي حاجة زي كده.
 
+## الربط مع التطبيق (JS bridge)
+
+التطبيق بيعرّف للصفحة كائن اسمه `window.MyAccountsNative` (نسخة 1). لو موجود، الصفحة تقدر تطلب من الموبايل يحفظ الصورة أو يشاركها بدل ما تعتمد على `navigator.share` أو تحميل من المتصفح.
+
+```js
+if (window.MyAccountsNative && window.MyAccountsNative.version) {
+  MyAccountsNative.shareImage(dataUrl, "receipt.png"); // يفتح شيت المشاركة
+  MyAccountsNative.saveImage(dataUrl, "receipt.png");  // يحفظ في الصور: Pictures/My Accounts
+}
+```
+
+- الدالتين بيرجّعوا `true` لو الطلب اتقبل، و`false` لو الإدخال مرفوض (مش صورة، أو أكبر من حد الحجم، أو الصفحة مش صفحة التطبيق).
+- النتيجة النهائية بترجع بشكل غير متزامن على الحدث `myaccounts-native-result`:
+
+```js
+window.addEventListener("myaccounts-native-result", function (e) {
+  // e.detail = { action: "share" | "save", ok: true|false, uri?, error? }
+});
+```
+
+ونفس الكائن بيتحط في `window.__myAccountsNativeResult`، ولو فيه `window.onMyAccountsNativeResult` هيتنادى برضه.
+
+الحفظ بيستخدم MediaStore على أندرويد 10+، وعلى 7–9 بيطلب صلاحية التخزين مرة واحدة. الصور المؤقتة للمشاركة بتتحفظ في كاش التطبيق وبتتنضف لوحدها.
+
 ## البناء
 
 - `package`: `com.abdo.myaccounts`
-- `minSdk 24` · `targetSdk 34`
+- `minSdk 24` · `targetSdk 34` · `versionName 1.1`
 - كل push على `main` بيبني APK على GitHub Actions، بيرفعها كـ artifact وبيحدّث release باسم `latest`.
 - البناء محليًا: `gradle assembleDebug`
