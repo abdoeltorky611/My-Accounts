@@ -26,7 +26,21 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Restore the app signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/myaccounts.jks"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/myaccounts.jks" >> "$GITHUB_ENV"
+            echo "Signing key restored: every build shares one signature, so updates install over each other."
+          else
+            echo "::warning::No KEYSTORE_B64 secret. This build uses the runner's throwaway debug key and cannot update an existing install."
+          fi
+
       - name: Build debug APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK as run artifact
