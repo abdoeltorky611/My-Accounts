@@ -77,6 +77,8 @@ public class MainActivity extends Activity {
     private String pendingSaveName;
     private String pendingSaveMime;
     private String pendingSaveMode;
+    private String pendingSaveDataUrl;
+    private String pendingSaveFilename;
     private volatile String lastKnownUrl;
 
     private static final class Decoded {
