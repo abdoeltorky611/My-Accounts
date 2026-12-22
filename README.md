@@ -17,11 +17,9 @@
 
 ## إزاي بيشتغل
 
-التطبيق مش شايل نسخة من الويب جوّاه، هو بيفتح العنوان ده:
+ملفات التطبيق كلها جوه الـ APK (`app/src/main/assets/web/`)، فبيفتح من غير إنترنت ومفيش طلبات شبكة. أي تعديل في الواجهة محتاج APK جديد.
 
-https://abdoeltorky611.github.io/my-accounts-preview/
-
-يعني أي تحديث ينزل على GitHub Pages بيظهر في التطبيق المسطّب لوحده، من غير ما تنزّل APK جديد.
+الصفحة محتفظة بعنوانها القديم داخليًا عشان البيانات المحفوظة من النسخ اللي فاتت تفضل موجودة.
 
 ## بياناتك
 
@@ -79,7 +77,7 @@ window.addEventListener("myaccounts-native-result", function (e) {
 ## البناء
 
 - `package`: `com.abdo.myaccounts`
-- `minSdk 24` · `targetSdk 34` · `versionName 1.5`
+- `minSdk 24` · `targetSdk 34` · `versionName 1.7`
 - كل push على `main` بيبني APK على GitHub Actions، بيرفعها كـ artifact وبيحدّث release باسم `latest`.
 - التوقيع: `KEYSTORE_B64` و`KEYSTORE_PASSWORD` في إعدادات الريبو. من غيرهم البناء بيشتغل بس بمفتاح مؤقت ومش هيعمل تحديث فوق تسطيب قديم.
 - البناء محليًا: `gradle assembleDebug`

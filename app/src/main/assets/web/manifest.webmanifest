@@ -1,0 +1,1 @@
+{"name":"My Accounts","short_name":"My Accounts","start_url":"./","display":"standalone","background_color":"#132952","theme_color":"#132952","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},{"src":"maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}

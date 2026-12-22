@@ -30,6 +30,7 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -41,9 +42,12 @@ import androidx.core.content.FileProvider;
 
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.OutputStream;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -52,6 +56,7 @@ public class MainActivity extends Activity {
 
     private static final String HOME_URL = "https://abdoeltorky611.github.io/my-accounts-preview/";
     private static final String HOME_HOST = "abdoeltorky611.github.io";
+    private static final String HOME_PATH = "/my-accounts-preview/";
     private static final String BG = "#F7F4FF";
     private static final String BRIDGE_NAME = "MyAccountsNative";
     private static final String PROVIDER_SUFFIX = ".fileprovider";
@@ -59,24 +64,14 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_WRITE_STORAGE = 1002;
     private static final int IMAGE_MAX_CHARS = 4000000;
-    private static final int FILE_MAX_CHARS = 12000000;
+    private static final int FILE_MAX_CHARS = 64000000;
     private static final long CACHE_MAX_AGE_MS = 60L * 60L * 1000L;
     private static final int SPLASH_MAX_MS = 8000;
 
-    private static final String OFFLINE_HTML =
-            "<!doctype html><html lang=\"ar\" dir=\"rtl\"><head><meta charset=\"utf-8\">"
-            + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-            + "<style>html,body{height:100%%;margin:0;background:" + BG + ";color:#1d1b25;"
-            + "font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}"
-            + "body{display:flex;align-items:center;justify-content:center;padding:24px;text-align:center}"
-            + "div{max-width:320px}p{font-size:15px;line-height:1.7;color:#4a4557}"
-            + "a{display:inline-block;margin-top:18px;padding:12px 22px;border-radius:999px;"
-            + "background:#132952;color:#fff;text-decoration:none;font-size:15px}</style></head><body><div>"
-            + "<h2>\u0645\u0641\u064a\u0634 \u0627\u062a\u0635\u0627\u0644 \u0628\u0627\u0644\u0625\u0646\u062a\u0631\u0646\u062a</h2>"
-            + "<p>\u0627\u0644\u062a\u0637\u0628\u064a\u0642 \u0645\u062d\u062a\u0627\u062c \u0646\u062a \u0639\u0634\u0627\u0646 \u064a\u0641\u062a\u062d \u062d\u0633\u0627\u0628\u0627\u062a\u0643. "
-            + "\u0634\u064a\u0643 \u0639\u0644\u0649 \u0627\u0644\u0648\u0627\u064a \u0641\u0627\u064a \u0623\u0648 \u0627\u0644\u062f\u0627\u062a\u0627\u060c \u0648\u0628\u0639\u062f\u064a\u0646 \u062c\u0631\u0651\u0628 \u062a\u0627\u0646\u064a.</p>"
-            + "<a href=\"" + HOME_URL + "\">\u0625\u0639\u0627\u062f\u0629 \u0627\u0644\u0645\u062d\u0627\u0648\u0644\u0629</a>"
-            + "</div></body></html>";
+    /** Shown only if the bundled page itself fails to load, which would mean a broken build. */
+    private static final String ERROR_HTML =
+            "<!doctype html><meta charset=\"utf-8\"><body dir=\"rtl\" style=\"font-family:sans-serif;padding:32px;text-align:center\">"
+            + "\u0645\u0644\u0641\u0627\u062a \u0627\u0644\u062a\u0637\u0628\u064a\u0642 \u0645\u0634 \u0645\u0642\u0631\u0648\u0621\u0629. \u062b\u0628\u0651\u062a \u0627\u0644\u0646\u0633\u062e\u0629 \u062a\u0627\u0646\u064a \u0641\u0648\u0642 \u0627\u0644\u0645\u0648\u062c\u0648\u062f\u0629.</body>";
 
     private FrameLayout root;
     private View splash;
@@ -150,13 +145,11 @@ public class MainActivity extends Activity {
             settings.setAllowContentAccess(true);
             settings.setJavaScriptCanOpenWindowsAutomatically(false);
             settings.setSupportMultipleWindows(false);
-            // LOAD_DEFAULT honours the server's cache headers, so a warm start reads the document
-        // from the app's private disk cache and only revalidates when it is stale. Nothing here
-        // ever calls clearCache or forces a network round trip.
-        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+            // Every file ships inside the APK, so there is nothing worth caching.
+            settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
             String userAgent = settings.getUserAgentString();
             if (userAgent != null) {
-                settings.setUserAgentString(userAgent + " MyAccountsAndroid/1.6");
+                settings.setUserAgentString(userAgent + " MyAccountsAndroid/1.7");
             }
 
             CookieManager.getInstance().setAcceptCookie(true);
@@ -167,6 +160,11 @@ public class MainActivity extends Activity {
             webView.addJavascriptInterface(new NativeBridge(), BRIDGE_NAME);
 
             webView.setWebViewClient(new WebViewClient() {
+                @Override
+                public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                    return serveBundled(request.getUrl());
+                }
+
                 @Override
                 public void onPageStarted(WebView view, String url, Bitmap favicon) {
                     lastKnownUrl = url;
@@ -1124,9 +1122,49 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
     }
 
+    /**
+     * Answers every web request from the APK's assets; nothing goes to the network. The page keeps
+     * its old https address on purpose: localStorage and IndexedDB are tied to that origin, so the
+     * accounts saved by earlier versions stay where the app can read them.
+     */
+    private WebResourceResponse serveBundled(Uri uri) {
+        String scheme = uri == null ? null : uri.getScheme();
+        if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)) {
+            return null;
+        }
+        String path = uri.getPath();
+        if (HOME_HOST.equalsIgnoreCase(uri.getHost()) && path != null
+                && path.startsWith(HOME_PATH) && !path.contains("..")) {
+            String name = path.substring(HOME_PATH.length());
+            if (name.isEmpty()) {
+                name = "index.html";
+            }
+            try {
+                return new WebResourceResponse(bundledMime(name), "utf-8", getAssets().open("web/" + name));
+            } catch (IOException missing) {
+                // falls through to the 404 below
+            }
+        }
+        return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found",
+                new HashMap<String, String>(), new ByteArrayInputStream(new byte[0]));
+    }
+
+    private static String bundledMime(String name) {
+        if (name.endsWith(".html")) {
+            return "text/html";
+        }
+        if (name.endsWith(".png")) {
+            return "image/png";
+        }
+        if (name.endsWith(".webmanifest")) {
+            return "application/manifest+json";
+        }
+        return "application/octet-stream";
+    }
+
     private void showOffline(WebView view) {
         try {
-            view.loadDataWithBaseURL(null, OFFLINE_HTML, "text/html", "utf-8", null);
+            view.loadDataWithBaseURL(null, ERROR_HTML, "text/html", "utf-8", null);
         } catch (Throwable ignored) {
         }
     }
