@@ -4,7 +4,10 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ContentResolver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
@@ -262,6 +265,51 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public boolean copyText(String text) {
+            try {
+                if (text == null) {
+                    notifyResult("copyText", false, null, "copy: empty text", null, null);
+                    return false;
+                }
+                final String value = text;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            ClipboardManager manager =
+                                    (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                            if (manager == null) {
+                                notifyResult("copyText", false, null, "copy: clipboard service unavailable", null, null);
+                                return;
+                            }
+                            manager.setPrimaryClip(ClipData.newPlainText("My Accounts", value));
+                            String got = null;
+                            ClipData current = manager.getPrimaryClip();
+                            if (current != null && current.getItemCount() > 0
+                                    && current.getItemAt(0).getText() != null) {
+                                got = current.getItemAt(0).getText().toString();
+                            }
+                            if (got != null && got.equals(value)) {
+                                notifyResult("copyText", true, null, null, "clipboard", null, null, value.length());
+                            } else {
+                                notifyResult("copyText", false, null,
+                                        "copy: clipboard holds " + (got == null ? "nothing" : got.length() + " characters")
+                                                + ", expected " + value.length(),
+                                        null, null);
+                            }
+                        } catch (Throwable t) {
+                            notifyResult("copyText", false, null, "copy: " + describe(t), null, null);
+                        }
+                    }
+                });
+                return true;
+            } catch (Throwable t) {
+                notifyResult("copyText", false, null, "copy: " + describe(t), null, null);
+                return false;
+            }
+        }
+
+        @JavascriptInterface
         public boolean reportProblem(String action, String message) {
             try {
                 notifyResult(action == null ? "saveFile" : action, false, null,
@@ -480,8 +528,10 @@ public class MainActivity extends Activity {
                             MediaStore.Images.Media.EXTERNAL_CONTENT_URI};
         ContentResolver resolver = getContentResolver();
         Uri uri = null;
+        Uri collection = collections[0];
         StringBuilder insertNote = new StringBuilder();
-        for (Uri collection : collections) {
+        for (Uri candidate : collections) {
+            collection = candidate;
             try {
                 ContentValues values = new ContentValues();
                 if (isFile) {
@@ -495,13 +545,13 @@ public class MainActivity extends Activity {
                     values.put(MediaStore.Images.Media.RELATIVE_PATH, relativePath);
                     values.put(MediaStore.Images.Media.IS_PENDING, 1);
                 }
-                uri = resolver.insert(collection, values);
+                uri = resolver.insert(candidate, values);
                 if (uri != null) {
                     break;
                 }
-                insertNote.append("insert returned null uri on ").append(collection).append("; ");
+                insertNote.append("insert returned null uri on ").append(candidate).append("; ");
             } catch (Throwable t) {
-                insertNote.append("insert threw on ").append(collection).append(": ").append(describe(t)).append("; ");
+                insertNote.append("insert threw on ").append(candidate).append(": ").append(describe(t)).append("; ");
                 uri = null;
             }
         }
@@ -548,6 +598,10 @@ public class MainActivity extends Activity {
         if (verifyFailure != null) {
             return "verify: " + verifyFailure + " (uri=" + uri + ", rel=" + relativePath + ")";
         }
+        String visibilityFailure = verifyVisibleBy(collection, decoded);
+        if (visibilityFailure != null) {
+            return "visible: " + visibilityFailure + " (uri=" + uri + ", rel=" + relativePath + ")";
+        }
         notifyResult(mode, true, uri.toString(), null, "mediastore", null,
                 relativePath + "/" + decoded.name, decoded.bytes.length);
         return null;
@@ -580,6 +634,40 @@ public class MainActivity extends Activity {
             return null;
         } catch (Throwable t) {
             return "query failed: " + describe(t);
+        } finally {
+            if (cursor != null) {
+                try {
+                    cursor.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    /** Looks the row up by display name inside the collection, the way another app would. */
+    private String verifyVisibleBy(Uri collection, Decoded decoded) {
+        Cursor cursor = null;
+        try {
+            cursor = getContentResolver().query(collection,
+                    new String[]{MediaStore.MediaColumns.DISPLAY_NAME,
+                                 MediaStore.MediaColumns.SIZE,
+                                 MediaStore.MediaColumns.RELATIVE_PATH},
+                    MediaStore.MediaColumns.DISPLAY_NAME + "=?",
+                    new String[]{decoded.name}, null);
+            if (cursor == null) {
+                return "name query returned null cursor (name=" + decoded.name + ")";
+            }
+            if (!cursor.moveToFirst()) {
+                return "no row found for name=" + decoded.name;
+            }
+            long size = cursor.getLong(1);
+            String relative = cursor.getString(2);
+            if (size <= 0) {
+                return "row found but size=" + size + " (name=" + decoded.name + ", rel=" + relative + ")";
+            }
+            return null;
+        } catch (Throwable t) {
+            return "name query failed: " + describe(t);
         } finally {
             if (cursor != null) {
                 try {
