@@ -8,4 +8,7 @@ adb exec-out screencap -p > results/1-home.png
 adb shell input tap 540 800
 sleep 5
 adb exec-out screencap -p > results/2-section.png
+adb shell dumpsys activity activities | grep -m3 -E "ResumedActivity" > results/top.txt
+echo "pid: $(adb shell pidof com.abdo.myaccounts)" >> results/top.txt
 adb logcat -d -b crash > results/crash.txt
+adb logcat -d | grep -i -E "myaccounts|chromium|render process|crash|FATAL|SIGSEGV|Fatal signal" | tail -150 > results/log.txt
