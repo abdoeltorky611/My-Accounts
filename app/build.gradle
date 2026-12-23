@@ -14,8 +14,8 @@ android {
         applicationId "com.abdo.myaccounts"
         minSdk 24
         targetSdk 34
-        versionCode 12
-        versionName "1.11"
+        versionCode 14
+        versionName "1.12"
     }
 
     if (hasKeystore) {
@@ -55,4 +55,5 @@ android {
 
 dependencies {
     implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.biometric:biometric:1.1.0'
 }
