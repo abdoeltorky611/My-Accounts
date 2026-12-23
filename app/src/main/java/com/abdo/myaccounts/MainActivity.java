@@ -29,8 +29,8 @@ import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
-import android.webkit.WebResourceResponse;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -42,18 +42,13 @@ import androidx.core.content.FileProvider;
 
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
+import java.io.ByteArrayInputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
-import java.io.InputStream;
+import java.io.IOException;
 import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.Locale;
-import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -61,40 +56,22 @@ public class MainActivity extends Activity {
 
     private static final String HOME_URL = "https://abdoeltorky611.github.io/my-accounts-preview/";
     private static final String HOME_HOST = "abdoeltorky611.github.io";
+    private static final String HOME_PATH = "/my-accounts-preview/";
     private static final String BG = "#F7F4FF";
     private static final String BRIDGE_NAME = "MyAccountsNative";
     private static final String PROVIDER_SUFFIX = ".fileprovider";
     private static final String ALBUM = "My Accounts";
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_WRITE_STORAGE = 1002;
-    private static final int IMAGE_MAX_CHARS = 4000000;
-    private static final int FILE_MAX_CHARS = 12000000;
+    private static final int IMAGE_MAX_CHARS = 40000000;
+    private static final int FILE_MAX_CHARS = 64000000;
     private static final long CACHE_MAX_AGE_MS = 60L * 60L * 1000L;
     private static final int SPLASH_MAX_MS = 8000;
-    private static final String DOC_PATH = "/my-accounts-preview/";
-    private static final String DOC_PATH_INDEX = "/my-accounts-preview/index.html";
-    private static final String ASSET_NAME = "index.html";
-    private static final String ASSET_HASH = "index.sha256";
-    private static final String WEB_DIR = "web";
-    private static final String STORED_NAME = "index.html";
-    private static final String STORED_HASH = "index.sha256";
-    private static final long UPDATE_DELAY_MS = 3000L;
-    private static final int MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024;
 
-    private static final String OFFLINE_HTML =
-            "<!doctype html><html lang=\"ar\" dir=\"rtl\"><head><meta charset=\"utf-8\">"
-            + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-            + "<style>html,body{height:100%%;margin:0;background:" + BG + ";color:#1d1b25;"
-            + "font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}"
-            + "body{display:flex;align-items:center;justify-content:center;padding:24px;text-align:center}"
-            + "div{max-width:320px}p{font-size:15px;line-height:1.7;color:#4a4557}"
-            + "a{display:inline-block;margin-top:18px;padding:12px 22px;border-radius:999px;"
-            + "background:#132952;color:#fff;text-decoration:none;font-size:15px}</style></head><body><div>"
-            + "<h2>\u0645\u0641\u064a\u0634 \u0627\u062a\u0635\u0627\u0644 \u0628\u0627\u0644\u0625\u0646\u062a\u0631\u0646\u062a</h2>"
-            + "<p>\u0627\u0644\u062a\u0637\u0628\u064a\u0642 \u0645\u062d\u062a\u0627\u062c \u0646\u062a \u0639\u0634\u0627\u0646 \u064a\u0641\u062a\u062d \u062d\u0633\u0627\u0628\u0627\u062a\u0643. "
-            + "\u0634\u064a\u0643 \u0639\u0644\u0649 \u0627\u0644\u0648\u0627\u064a \u0641\u0627\u064a \u0623\u0648 \u0627\u0644\u062f\u0627\u062a\u0627\u060c \u0648\u0628\u0639\u062f\u064a\u0646 \u062c\u0631\u0651\u0628 \u062a\u0627\u0646\u064a.</p>"
-            + "<a href=\"" + HOME_URL + "\">\u0625\u0639\u0627\u062f\u0629 \u0627\u0644\u0645\u062d\u0627\u0648\u0644\u0629</a>"
-            + "</div></body></html>";
+    /** Shown only if the bundled page itself fails to load, which would mean a broken build. */
+    private static final String ERROR_HTML =
+            "<!doctype html><meta charset=\"utf-8\"><body dir=\"rtl\" style=\"font-family:sans-serif;padding:32px;text-align:center\">"
+            + "\u0645\u0644\u0641\u0627\u062a \u0627\u0644\u062a\u0637\u0628\u064a\u0642 \u0645\u0634 \u0645\u0642\u0631\u0648\u0621\u0629. \u062b\u0628\u0651\u062a \u0627\u0644\u0646\u0633\u062e\u0629 \u062a\u0627\u0646\u064a \u0641\u0648\u0642 \u0627\u0644\u0645\u0648\u062c\u0648\u062f\u0629.</body>";
 
     private FrameLayout root;
     private View splash;
@@ -109,13 +86,6 @@ public class MainActivity extends Activity {
     private String pendingSaveDataUrl;
     private String pendingSaveFilename;
     private volatile String lastKnownUrl;
-    private final Object docLock = new Object();
-    private boolean docResolved;
-    private boolean servingAsset = true;
-    private File activeFile;
-    private String activeHash = "";
-    private volatile boolean updateChecked;
-    private ExecutorService bg;
 
     private static final class Decoded {
         byte[] bytes;
@@ -175,13 +145,11 @@ public class MainActivity extends Activity {
             settings.setAllowContentAccess(true);
             settings.setJavaScriptCanOpenWindowsAutomatically(false);
             settings.setSupportMultipleWindows(false);
-            // LOAD_DEFAULT honours the server's cache headers, so a warm start reads the document
-        // from the app's private disk cache and only revalidates when it is stale. Nothing here
-        // ever calls clearCache or forces a network round trip.
-        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+            // Every file ships inside the APK, so there is nothing worth caching.
+            settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
             String userAgent = settings.getUserAgentString();
             if (userAgent != null) {
-                settings.setUserAgentString(userAgent + " MyAccountsAndroid/1.6");
+                settings.setUserAgentString(userAgent + " MyAccountsAndroid/1.8");
             }
 
             CookieManager.getInstance().setAcceptCookie(true);
@@ -192,6 +160,11 @@ public class MainActivity extends Activity {
             webView.addJavascriptInterface(new NativeBridge(), BRIDGE_NAME);
 
             webView.setWebViewClient(new WebViewClient() {
+                @Override
+                public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                    return serveBundled(request.getUrl());
+                }
+
                 @Override
                 public void onPageStarted(WebView view, String url, Bitmap favicon) {
                     lastKnownUrl = url;
@@ -207,43 +180,6 @@ public class MainActivity extends Activity {
                 public void onPageCommitVisible(WebView view, String url) {
                     lastKnownUrl = url;
                     dismissSplash();
-                    scheduleUpdateCheck();
-                }
-
-                @Override
-                public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                    try {
-                        if (request == null) {
-                            return null;
-                        }
-                        Uri uri = request.getUrl();
-                        if (isDocumentRequest(uri)) {
-                            synchronized (docLock) {
-                                resolveActiveDocument();
-                            }
-                            InputStream stream = openActiveDocument();
-                            if (stream == null) {
-                                return null;
-                            }
-                            Map<String, String> headers = new HashMap<String, String>();
-                            headers.put("Cache-Control", "no-store");
-                            return new WebResourceResponse("text/html", "utf-8", 200, "OK", headers, stream);
-                        }
-                        if (!isSameOrigin(uri)) {
-                            return null;
-                        }
-                        String assetName = assetNameForPath(uri.getPath());
-                        if (assetName == null) {
-                            return null;
-                        }
-                        InputStream asset = getAssets().open(assetName);
-                        Map<String, String> assetHeaders = new HashMap<String, String>();
-                        assetHeaders.put("Cache-Control", "no-store");
-                        return new WebResourceResponse(mimeForName(assetName), null, 200, "OK",
-                                assetHeaders, asset);
-                    } catch (Throwable t) {
-                        return null;
-                    }
                 }
 
                 @Override
@@ -961,352 +897,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    /**
-     * Serves the app document from inside the APK or from the stored copy. The request URL is
-     * untouched, so the page keeps the exact origin https://abdoeltorky611.github.io and its
-     * localStorage and IndexedDB stay where they are.
-     */
-    private static boolean isSameOrigin(Uri uri) {
-        if (uri == null || !"https".equalsIgnoreCase(uri.getScheme())) {
-            return false;
-        }
-        String host = uri.getHost();
-        return host != null && host.equalsIgnoreCase(HOME_HOST);
-    }
-
-    /** Maps a path under the app directory to a bundled asset name, or null when it is not bundled. */
-    private static String assetNameForPath(String path) {
-        if (path == null || !path.startsWith(DOC_PATH)) {
-            return null;
-        }
-        String rest = path.substring(DOC_PATH.length());
-        if (rest.length() == 0 || rest.equals(ASSET_NAME)) {
-            return ASSET_NAME;
-        }
-        if (rest.indexOf('/') >= 0 || rest.length() > 64) {
-            return null;
-        }
-        for (int i = 0; i < rest.length(); i++) {
-            char c = rest.charAt(i);
-            if (!(Character.isLetterOrDigit(c) || c == '.' || c == '-' || c == '_')) {
-                return null;
-            }
-        }
-        return rest;
-    }
-
-    private static String mimeForName(String name) {
-        String lower = name.toLowerCase(Locale.US);
-        if (lower.endsWith(".html")) {
-            return "text/html";
-        }
-        if (lower.endsWith(".png")) {
-            return "image/png";
-        }
-        if (lower.endsWith(".webmanifest") || lower.endsWith(".json")) {
-            return "application/manifest+json";
-        }
-        if (lower.endsWith(".css")) {
-            return "text/css";
-        }
-        if (lower.endsWith(".js")) {
-            return "application/javascript";
-        }
-        return "application/octet-stream";
-    }
-
-    private static boolean isDocumentRequest(Uri uri) {
-        if (uri == null) {
-            return false;
-        }
-        if (!"https".equalsIgnoreCase(uri.getScheme())) {
-            return false;
-        }
-        String host = uri.getHost();
-        if (host == null || !host.equalsIgnoreCase(HOME_HOST)) {
-            return false;
-        }
-        String path = uri.getPath();
-        if (path == null) {
-            return false;
-        }
-        return path.equals(DOC_PATH) || path.equals(DOC_PATH_INDEX);
-    }
-
-    private void resolveActiveDocument() {
-        if (docResolved) {
-            return;
-        }
-        docResolved = true;
-        try {
-            File dir = new File(getFilesDir(), WEB_DIR);
-            File stored = new File(dir, STORED_NAME);
-            File storedHash = new File(dir, STORED_HASH);
-            if (stored.isFile() && stored.length() > 1000 && storedHash.isFile()) {
-                String expected = readText(storedHash);
-                String actual = sha256(stored);
-                if (expected != null && actual != null && !actual.isEmpty()
-                        && expected.trim().equalsIgnoreCase(actual)) {
-                    activeFile = stored;
-                    activeHash = actual;
-                    servingAsset = false;
-                    return;
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-        activeFile = null;
-        servingAsset = true;
-        activeHash = bundledHash();
-    }
-
-    private InputStream openActiveDocument() {
-        try {
-            if (!servingAsset && activeFile != null && activeFile.isFile()) {
-                return new FileInputStream(activeFile);
-            }
-            return getAssets().open(ASSET_NAME);
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-
-    private String bundledHash() {
-        try {
-            InputStream in = getAssets().open(ASSET_HASH);
-            try {
-                ByteArrayOutputStream out = new ByteArrayOutputStream();
-                byte[] buf = new byte[512];
-                int n;
-                while ((n = in.read(buf)) > 0) {
-                    out.write(buf, 0, n);
-                }
-                String text = out.toString("UTF-8").trim();
-                if (!text.isEmpty()) {
-                    return text;
-                }
-            } finally {
-                try {
-                    in.close();
-                } catch (Throwable ignored) {
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-        return "";
-    }
-
-    private void scheduleUpdateCheck() {
-        if (updateChecked) {
-            return;
-        }
-        updateChecked = true;
-        try {
-            root.postDelayed(updateCheckRunnable, UPDATE_DELAY_MS);
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private final Runnable updateCheckRunnable = new Runnable() {
-        @Override
-        public void run() {
-            try {
-                if (bg == null) {
-                    return;
-                }
-                bg.execute(new Runnable() {
-                    @Override
-                    public void run() {
-                        checkForNewerDocument();
-                    }
-                });
-            } catch (Throwable ignored) {
-            }
-        }
-    };
-
-    /** Downloads the live document and stores it for the next cold start. Never swaps this session. */
-    private void checkForNewerDocument() {
-        try {
-            byte[] live = fetchUrl(HOME_URL);
-            if (live == null || !looksLikeHtml(live)) {
-                return;
-            }
-            String liveHash = sha256(live);
-            if (liveHash == null || liveHash.isEmpty()) {
-                return;
-            }
-            String current;
-            synchronized (docLock) {
-                resolveActiveDocument();
-                current = activeHash;
-            }
-            if (current != null && current.equalsIgnoreCase(liveHash)) {
-                return;
-            }
-            File dir = new File(getFilesDir(), WEB_DIR);
-            if (!dir.exists() && !dir.mkdirs()) {
-                return;
-            }
-            File temp = new File(dir, STORED_NAME + ".tmp");
-            FileOutputStream out = new FileOutputStream(temp);
-            try {
-                out.write(live);
-                out.flush();
-            } finally {
-                try {
-                    out.close();
-                } catch (Throwable ignored) {
-                }
-            }
-            String tempHash = sha256(temp);
-            if (tempHash == null || !tempHash.equalsIgnoreCase(liveHash)) {
-                temp.delete();
-                return;
-            }
-            File target = new File(dir, STORED_NAME);
-            if (!temp.renameTo(target)) {
-                temp.delete();
-                return;
-            }
-            FileOutputStream hashOut = new FileOutputStream(new File(dir, STORED_HASH));
-            try {
-                hashOut.write(liveHash.getBytes("UTF-8"));
-                hashOut.flush();
-            } finally {
-                try {
-                    hashOut.close();
-                } catch (Throwable ignored) {
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private static boolean looksLikeHtml(byte[] data) {
-        if (data == null || data.length < 1000) {
-            return false;
-        }
-        try {
-            String head = new String(data, 0, Math.min(512, data.length), "UTF-8").toLowerCase(Locale.US).trim();
-            if (head.length() > 0 && head.charAt(0) == '\ufeff') {
-                head = head.substring(1).trim();
-            }
-            return head.startsWith("<!doctype") || head.startsWith("<html") || head.indexOf("<html") >= 0;
-        } catch (Throwable t) {
-            return false;
-        }
-    }
-
-    private static byte[] fetchUrl(String address) {
-        HttpURLConnection connection = null;
-        InputStream in = null;
-        try {
-            connection = (HttpURLConnection) new URL(address).openConnection();
-            connection.setConnectTimeout(15000);
-            connection.setReadTimeout(25000);
-            connection.setInstanceFollowRedirects(true);
-            connection.setRequestProperty("Cache-Control", "no-cache");
-            connection.setRequestProperty("User-Agent", "MyAccountsAndroid-UpdateCheck");
-            int code = connection.getResponseCode();
-            if (code < 200 || code >= 300) {
-                return null;
-            }
-            String type = connection.getContentType();
-            if (type != null && type.toLowerCase(Locale.US).indexOf("text/html") < 0) {
-                return null;
-            }
-            in = connection.getInputStream();
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buffer = new byte[64 * 1024];
-            int read;
-            while ((read = in.read(buffer)) > 0) {
-                out.write(buffer, 0, read);
-                if (out.size() > MAX_DOWNLOAD_BYTES) {
-                    return null;
-                }
-            }
-            return out.toByteArray();
-        } catch (Throwable t) {
-            return null;
-        } finally {
-            if (in != null) {
-                try {
-                    in.close();
-                } catch (Throwable ignored) {
-                }
-            }
-            if (connection != null) {
-                connection.disconnect();
-            }
-        }
-    }
-
-    private static String readText(File file) {
-        try {
-            FileInputStream in = new FileInputStream(file);
-            try {
-                ByteArrayOutputStream out = new ByteArrayOutputStream();
-                byte[] buffer = new byte[512];
-                int read;
-                while ((read = in.read(buffer)) > 0) {
-                    out.write(buffer, 0, read);
-                }
-                return out.toString("UTF-8");
-            } finally {
-                try {
-                    in.close();
-                } catch (Throwable ignored) {
-                }
-            }
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-
-    private static String toHex(byte[] data) {
-        StringBuilder builder = new StringBuilder(data.length * 2);
-        for (int i = 0; i < data.length; i++) {
-            int value = data[i] & 0xFF;
-            if (value < 16) {
-                builder.append('0');
-            }
-            builder.append(Integer.toHexString(value));
-        }
-        return builder.toString();
-    }
-
-    private static String sha256(byte[] data) {
-        try {
-            return toHex(MessageDigest.getInstance("SHA-256").digest(data));
-        } catch (Throwable t) {
-            return "";
-        }
-    }
-
-    private static String sha256(File file) {
-        FileInputStream in = null;
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            in = new FileInputStream(file);
-            byte[] buffer = new byte[64 * 1024];
-            int read;
-            while ((read = in.read(buffer)) > 0) {
-                digest.update(buffer, 0, read);
-            }
-            return toHex(digest.digest());
-        } catch (Throwable t) {
-            return "";
-        } finally {
-            if (in != null) {
-                try {
-                    in.close();
-                } catch (Throwable ignored) {
-                }
-            }
-        }
-    }
-
     private boolean isTrustedPage() {
         String url = lastKnownUrl;
         if (url == null) {
@@ -1532,9 +1122,49 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
     }
 
+    /**
+     * Answers every web request from the APK's assets; nothing goes to the network. The page keeps
+     * its old https address on purpose: localStorage and IndexedDB are tied to that origin, so the
+     * accounts saved by earlier versions stay where the app can read them.
+     */
+    private WebResourceResponse serveBundled(Uri uri) {
+        String scheme = uri == null ? null : uri.getScheme();
+        if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)) {
+            return null;
+        }
+        String path = uri.getPath();
+        if (HOME_HOST.equalsIgnoreCase(uri.getHost()) && path != null
+                && path.startsWith(HOME_PATH) && !path.contains("..")) {
+            String name = path.substring(HOME_PATH.length());
+            if (name.isEmpty()) {
+                name = "index.html";
+            }
+            try {
+                return new WebResourceResponse(bundledMime(name), "utf-8", getAssets().open("web/" + name));
+            } catch (IOException missing) {
+                // falls through to the 404 below
+            }
+        }
+        return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found",
+                new HashMap<String, String>(), new ByteArrayInputStream(new byte[0]));
+    }
+
+    private static String bundledMime(String name) {
+        if (name.endsWith(".html")) {
+            return "text/html";
+        }
+        if (name.endsWith(".png")) {
+            return "image/png";
+        }
+        if (name.endsWith(".webmanifest")) {
+            return "application/manifest+json";
+        }
+        return "application/octet-stream";
+    }
+
     private void showOffline(WebView view) {
         try {
-            view.loadDataWithBaseURL(null, OFFLINE_HTML, "text/html", "utf-8", null);
+            view.loadDataWithBaseURL(null, ERROR_HTML, "text/html", "utf-8", null);
         } catch (Throwable ignored) {
         }
     }
@@ -1657,9 +1287,6 @@ public class MainActivity extends Activity {
         try {
             if (io != null) {
                 io.shutdownNow();
-            }
-            if (bg != null) {
-                bg.shutdownNow();
             }
         } catch (Throwable ignored) {
         }
