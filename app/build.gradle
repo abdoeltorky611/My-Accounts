@@ -14,7 +14,7 @@ android {
         applicationId "com.abdo.myaccounts"
         minSdk 24
         targetSdk 34
-        versionCode 14
+        versionCode 15
         versionName "1.12"
     }
 
@@ -54,6 +54,9 @@ android {
 }
 
 dependencies {
+    // Keeps every Kotlin artifact on one version; androidx.biometric otherwise drags in
+    // kotlin-stdlib-jdk7/jdk8 1.6.21 next to the 1.8.22 stdlib and the dex merge fails.
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
     implementation 'androidx.core:core:1.13.1'
     implementation 'androidx.biometric:biometric:1.1.0'
 }
