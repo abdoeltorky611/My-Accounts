@@ -52,6 +52,12 @@ jobs:
         with:
           name: test-results
           path: results/
+      - name: Keep screenshots (fake test data only)
+        if: always()
+        run: |
+          cd results && git init -q -b ci-results && git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "results for ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-results
       - name: Publish
         uses: softprops/action-gh-release@v2
         with:
