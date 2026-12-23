@@ -8,6 +8,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
@@ -19,6 +20,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
 import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
@@ -53,6 +56,13 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.Key;
+import java.security.KeyStore;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -170,6 +180,7 @@ public class MainActivity extends FragmentActivity {
 
             webView.addJavascriptInterface(new NativeBridge(), BRIDGE_NAME);
             webView.addJavascriptInterface(new NativeBio(), BIO_NAME);
+            webView.addJavascriptInterface(new NativeVault(), VAULT_NAME);
 
             webView.setWebViewClient(new WebViewClient() {
                 @Override
@@ -525,6 +536,277 @@ public class MainActivity extends FragmentActivity {
                 }
             }
         });
+    }
+
+    // ---- NativeVault: the page's AES key, wrapped by a Keystore key that needs a fingerprint ----
+
+    private static final String VAULT_NAME = "NativeVault";
+    private static final String VAULT_KEY_ALIAS = "myaccounts.vault.kek";
+    private static final String VAULT_PREFS = "myaccounts_vault";
+    private static final String VAULT_BLOB = "wrapped";
+    private static final int VAULT_AUTH_WINDOW = 60;
+    private final Set<String> vaultPending = Collections.synchronizedSet(new HashSet<String>());
+
+    private SharedPreferences vaultPrefs() {
+        return getSharedPreferences(VAULT_PREFS, MODE_PRIVATE);
+    }
+
+    /** The Keystore key: AES-256/GCM, usable only for a short window after the user authenticates. */
+    private static SecretKey vaultKey(boolean create) throws Exception {
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        if (store.containsAlias(VAULT_KEY_ALIAS)) {
+            Key existing = store.getKey(VAULT_KEY_ALIAS, null);
+            if (existing instanceof SecretKey) {
+                return (SecretKey) existing;
+            }
+        }
+        if (!create) {
+            throw new IllegalStateException("no vault key");
+        }
+        KeyGenerator generator = KeyGenerator.getInstance(
+                KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        generator.init(new KeyGenParameterSpec.Builder(VAULT_KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .setUserAuthenticationRequired(true)
+                .setUserAuthenticationValidityDurationSeconds(VAULT_AUTH_WINDOW)
+                .build());
+        return generator.generateKey();
+    }
+
+    /** Drops the old key and makes a new one, so a stored blob never outlives the key that made it. */
+    private static SecretKey vaultKeyFresh() throws Exception {
+        try {
+            KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+            store.load(null);
+            if (store.containsAlias(VAULT_KEY_ALIAS)) {
+                store.deleteEntry(VAULT_KEY_ALIAS);
+            }
+        } catch (Throwable ignored) {
+        }
+        return vaultKey(true);
+    }
+
+    private boolean vaultBegin(String id) {
+        try {
+            return vaultPending.add(id);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** Answers the page exactly once per requestId. The key itself is never logged or reported. */
+    private void finishVault(final String requestId, final boolean ok, final String keyB64) {
+        if (requestId == null) {
+            return;
+        }
+        try {
+            if (!vaultPending.remove(requestId)) {
+                return;
+            }
+        } catch (Throwable t) {
+            return;
+        }
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (webView == null) {
+                        return;
+                    }
+                    String js = "window.__nativeVaultResult(" + JSONObject.quote(requestId) + ", "
+                            + (ok ? "true" : "false")
+                            + (ok && keyB64 != null ? ", " + JSONObject.quote(keyB64) : "")
+                            + ")";
+                    webView.evaluateJavascript(js, null);
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+    }
+
+    private void showVaultPrompt(final String requestId, final String blob) {
+        try {
+            if (isFinishing() || (Build.VERSION.SDK_INT >= 17 && isDestroyed())) {
+                finishVault(requestId, false, null);
+                return;
+            }
+            BiometricPrompt prompt = new BiometricPrompt(this, ContextCompat.getMainExecutor(this),
+                    new BiometricPrompt.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                            vaultDecrypt(requestId, blob);
+                        }
+
+                        @Override
+                        public void onAuthenticationError(int errorCode, CharSequence errString) {
+                            finishVault(requestId, false, null);
+                        }
+
+                        @Override
+                        public void onAuthenticationFailed() {
+                            // One finger did not match: the prompt stays up and the page keeps waiting.
+                        }
+                    });
+            BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(appTitle())
+                    .setNegativeButtonText(cancelLabel())
+                    .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG
+                            | BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                    .setConfirmationRequired(false)
+                    .build();
+            prompt.authenticate(info);
+        } catch (Throwable t) {
+            finishVault(requestId, false, null);
+        }
+    }
+
+    private void vaultDecrypt(final String requestId, final String blob) {
+        try {
+            io.execute(new Runnable() {
+                @Override
+                public void run() {
+                    String key = null;
+                    try {
+                        byte[] all = Base64.decode(blob, Base64.NO_WRAP);
+                        int ivLen = all.length > 0 ? (all[0] & 0xFF) : 0;
+                        if (ivLen > 0 && all.length > 1 + ivLen) {
+                            byte[] iv = new byte[ivLen];
+                            System.arraycopy(all, 1, iv, 0, ivLen);
+                            byte[] wrapped = new byte[all.length - 1 - ivLen];
+                            System.arraycopy(all, 1 + ivLen, wrapped, 0, wrapped.length);
+                            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+                            cipher.init(Cipher.DECRYPT_MODE, vaultKey(false),
+                                    new GCMParameterSpec(128, iv));
+                            key = new String(cipher.doFinal(wrapped), StandardCharsets.UTF_8);
+                        }
+                    } catch (Throwable t) {
+                        key = null;
+                    }
+                    if (key == null || key.length() == 0) {
+                        finishVault(requestId, false, null);
+                    } else {
+                        finishVault(requestId, true, key);
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            finishVault(requestId, false, null);
+        }
+    }
+
+    /**
+     * window.NativeVault. The page's AES key is never written anywhere in the clear: the Keystore
+     * key wraps it, that key needs the user to authenticate to be used, and only the small wrapped
+     * blob is kept in this app's private preferences.
+     */
+    public class NativeVault {
+
+        @JavascriptInterface
+        public String available() {
+            try {
+                if (Build.VERSION.SDK_INT < 23) {
+                    return "0";
+                }
+                int can = BiometricManager.from(MainActivity.this).canAuthenticate(
+                        BiometricManager.Authenticators.BIOMETRIC_STRONG
+                                | BiometricManager.Authenticators.BIOMETRIC_WEAK);
+                if (can != BiometricManager.BIOMETRIC_SUCCESS) {
+                    return "0";
+                }
+                vaultKey(true);
+                return "1";
+            } catch (Throwable t) {
+                return "0";
+            }
+        }
+
+        @JavascriptInterface
+        public void store(String requestId, String keyB64) {
+            final String id = requestId == null ? "" : requestId;
+            final String payload = keyB64 == null ? "" : keyB64;
+            if (!vaultBegin(id)) {
+                return;
+            }
+            if (payload.length() == 0) {
+                finishVault(id, false, null);
+                return;
+            }
+            try {
+                io.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        boolean ok = false;
+                        try {
+                            SecretKey key = vaultKeyFresh();
+                            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+                            cipher.init(Cipher.ENCRYPT_MODE, key);
+                            byte[] iv = cipher.getIV();
+                            byte[] wrapped = cipher.doFinal(payload.getBytes(StandardCharsets.UTF_8));
+                            byte[] out = new byte[1 + iv.length + wrapped.length];
+                            out[0] = (byte) iv.length;
+                            System.arraycopy(iv, 0, out, 1, iv.length);
+                            System.arraycopy(wrapped, 0, out, 1 + iv.length, wrapped.length);
+                            ok = vaultPrefs().edit()
+                                    .putString(VAULT_BLOB, Base64.encodeToString(out, Base64.NO_WRAP))
+                                    .commit();
+                        } catch (Throwable t) {
+                            ok = false;
+                        }
+                        finishVault(id, ok, null);
+                    }
+                });
+            } catch (Throwable t) {
+                finishVault(id, false, null);
+            }
+        }
+
+        @JavascriptInterface
+        public void retrieve(String requestId) {
+            final String id = requestId == null ? "" : requestId;
+            if (!vaultBegin(id)) {
+                return;
+            }
+            String blob = null;
+            try {
+                blob = vaultPrefs().getString(VAULT_BLOB, null);
+            } catch (Throwable ignored) {
+            }
+            if (blob == null || blob.length() == 0) {
+                finishVault(id, false, null);
+                return;
+            }
+            final String stored = blob;
+            try {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        showVaultPrompt(id, stored);
+                    }
+                });
+            } catch (Throwable t) {
+                finishVault(id, false, null);
+            }
+        }
+
+        @JavascriptInterface
+        public void clear() {
+            try {
+                vaultPrefs().edit().remove(VAULT_BLOB).commit();
+            } catch (Throwable ignored) {
+            }
+            try {
+                KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+                store.load(null);
+                if (store.containsAlias(VAULT_KEY_ALIAS)) {
+                    store.deleteEntry(VAULT_KEY_ALIAS);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     public class NativeBridge {
