@@ -1760,6 +1760,21 @@ body:has(.ma-app.is-bigtype) .ma-undo-btn::after { content: "رجّع"; font-siz
 .ma-app .ma-face-glow{filter:none!important;background:radial-gradient(closest-side,rgba(255,255,255,.28),transparent)!important}
 .ma-app .ma-face-ivory-sheen{filter:none!important;background:radial-gradient(closest-side,rgba(255,255,255,.8),transparent)!important}
 .ma-app .ma-bg-blob{filter:none!important;-webkit-mask-image:radial-gradient(closest-side,#000,transparent);mask-image:radial-gradient(closest-side,#000,transparent)}
+</style><style id="ma-glass">
+.ma-app .ma-top,.ma-app .ma-nav,.ma-app .ma-card,.ma-app .ma-sheet,.ma-app .ma-modal-card,.ma-app .ma-iconbtn{
+ background-image:linear-gradient(155deg,rgba(255,255,255,.55),rgba(255,255,255,.08) 38%,rgba(255,255,255,0) 62%,rgba(255,255,255,.22))!important;
+ border:1px solid rgba(255,255,255,.65)!important;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(255,255,255,.35),0 10px 28px rgba(30,18,80,.16)!important}
+.ma-app .ma-top{background-color:color-mix(in srgb,var(--card) 88%,transparent)!important;border-width:0 0 1px!important}
+.ma-app .ma-nav{background-color:color-mix(in srgb,var(--card) 80%,transparent)!important}
+.ma-app .ma-card{background-color:color-mix(in srgb,var(--card) 62%,transparent)!important}
+.ma-app .ma-iconbtn{background-color:color-mix(in srgb,var(--card) 58%,transparent)!important}
+.ma-app .ma-sheet,.ma-app .ma-modal-card{background-color:color-mix(in srgb,var(--card) 97%,transparent)!important}
+.ma-app .ma-face,.ma-app .ma-sec-card{box-shadow:inset 0 1px 1px rgba(255,255,255,.75),inset 0 0 0 1px rgba(255,255,255,.28),inset 0 -10px 22px rgba(255,255,255,.12),0 12px 28px rgba(24,16,60,.2)!important}
+html[data-mode="dark"] .ma-app .ma-top,html[data-mode="dark"] .ma-app .ma-nav,html[data-mode="dark"] .ma-app .ma-card,html[data-mode="dark"] .ma-app .ma-sheet,html[data-mode="dark"] .ma-app .ma-modal-card,html[data-mode="dark"] .ma-app .ma-iconbtn{
+ background-image:linear-gradient(155deg,rgba(255,255,255,.14),rgba(255,255,255,.02) 40%,rgba(255,255,255,0) 65%,rgba(255,255,255,.07))!important;
+ border-color:rgba(255,255,255,.16)!important;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 10px 28px rgba(0,0,0,.45)!important}
 </style></head>
 <body>
 <div id="root"></div>
