@@ -38,6 +38,41 @@ jobs:
             echo "::warning::No KEYSTORE_B64 secret. This build uses the runner's throwaway debug key and cannot update an existing install."
           fi
 
+      - name: Bundle the app for offline use
+        run: |
+          set -e
+          mkdir -p app/src/main/assets
+          BASE="https://abdoeltorky611.github.io/my-accounts-preview"
+          fetch() {
+            name="$1"
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              if curl -fsSL --max-time 60 -o "app/src/main/assets/$name" "$BASE/$name"; then
+                return 0
+              fi
+              echo "attempt $attempt failed for $name"
+              attempt=$((attempt + 1))
+              sleep 5
+            done
+            return 1
+          }
+          fetch index.html
+          for extra in favicon-32.png favicon-16.png apple-touch-icon.png manifest.webmanifest; do
+            fetch "$extra" || echo "::warning::could not bundle $extra"
+          done
+          test -s app/src/main/assets/index.html
+          head -c 200 app/src/main/assets/index.html | grep -qiE '<!doctype|<html' || { echo "::error::the downloaded document is not HTML"; exit 1; }
+          HASH=$(sha256sum app/src/main/assets/index.html | cut -d' ' -f1)
+          SIZE=$(stat -c%s app/src/main/assets/index.html)
+          printf '%s' "$HASH" > app/src/main/assets/index.sha256
+          echo "Bundled document: $SIZE bytes, sha256 $HASH"
+          {
+            echo "### Bundled app document"
+            echo ""
+            echo "- size: $SIZE bytes"
+            echo "- sha256: \`$HASH\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build debug APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
