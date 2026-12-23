@@ -38,7 +38,11 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
 
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
+import androidx.fragment.app.FragmentActivity;
 
 import org.json.JSONObject;
 
@@ -47,18 +51,22 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public class MainActivity extends Activity {
+public class MainActivity extends FragmentActivity {
 
     private static final String HOME_URL = "https://abdoeltorky611.github.io/my-accounts-preview/";
     private static final String HOME_HOST = "abdoeltorky611.github.io";
     private static final String HOME_PATH = "/my-accounts-preview/";
     private static final String BG = "#F7F4FF";
     private static final String BRIDGE_NAME = "MyAccountsNative";
+    private static final String BIO_NAME = "NativeBio";
     private static final String PROVIDER_SUFFIX = ".fileprovider";
     private static final String ALBUM = "My Accounts";
     private static final int REQ_FILE_CHOOSER = 1001;
@@ -76,6 +84,7 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private View splash;
     private Bundle restorePendingState;
+    private final Set<String> bioPending = Collections.synchronizedSet(new HashSet<String>());
     private WebView webView;
     private ValueCallback<Uri[]> pendingFileCallback;
     private ExecutorService io;
@@ -158,6 +167,7 @@ public class MainActivity extends Activity {
             webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
 
             webView.addJavascriptInterface(new NativeBridge(), BRIDGE_NAME);
+            webView.addJavascriptInterface(new NativeBio(), BIO_NAME);
 
             webView.setWebViewClient(new WebViewClient() {
                 @Override
@@ -345,6 +355,129 @@ public class MainActivity extends Activity {
     }
 
     /** The object JavaScript sees as window.MyAccountsNative. No method may throw. */
+    /**
+     * The object JavaScript sees as window.NativeBio. A WebView has no WebAuthn, so fingerprint
+     * unlock happens here and is handed back through window.__nativeBioResult. Only the two
+     * annotated methods below are reachable from the page.
+     */
+    public class NativeBio {
+
+        @JavascriptInterface
+        public String available() {
+            try {
+                BiometricManager manager = BiometricManager.from(MainActivity.this);
+                int result = manager.canAuthenticate(
+                        BiometricManager.Authenticators.BIOMETRIC_STRONG
+                                | BiometricManager.Authenticators.BIOMETRIC_WEAK);
+                return result == BiometricManager.BIOMETRIC_SUCCESS ? "1" : "0";
+            } catch (Throwable t) {
+                return "0";
+            }
+        }
+
+        @JavascriptInterface
+        public void authenticate(String requestId) {
+            final String id = requestId == null ? "" : requestId;
+            try {
+                if (!bioPending.add(id)) {
+                    return;
+                }
+            } catch (Throwable t) {
+                return;
+            }
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    showBiometricPrompt(id);
+                }
+            });
+        }
+    }
+
+    private void showBiometricPrompt(final String requestId) {
+        try {
+            if (isFinishing() || (Build.VERSION.SDK_INT >= 17 && isDestroyed())) {
+                finishBio(requestId, false);
+                return;
+            }
+            BiometricPrompt prompt = new BiometricPrompt(this, ContextCompat.getMainExecutor(this),
+                    new BiometricPrompt.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                            finishBio(requestId, true);
+                        }
+
+                        @Override
+                        public void onAuthenticationError(int errorCode, CharSequence errString) {
+                            finishBio(requestId, false);
+                        }
+
+                        @Override
+                        public void onAuthenticationFailed() {
+                            // One finger did not match: the prompt stays up and the page keeps waiting.
+                        }
+                    });
+            BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(appTitle())
+                    .setNegativeButtonText(cancelLabel())
+                    .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG
+                            | BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                    .setConfirmationRequired(false)
+                    .build();
+            prompt.authenticate(info);
+        } catch (Throwable t) {
+            finishBio(requestId, false);
+        }
+    }
+
+    private String appTitle() {
+        try {
+            CharSequence label = getPackageManager().getApplicationLabel(getApplicationInfo());
+            if (label != null && label.length() > 0) {
+                return label.toString();
+            }
+        } catch (Throwable ignored) {
+        }
+        return "My Accounts";
+    }
+
+    private String cancelLabel() {
+        try {
+            return getString(android.R.string.cancel);
+        } catch (Throwable t) {
+            return "Cancel";
+        }
+    }
+
+    /** Answers the page exactly once for each requestId, whatever the outcome. */
+    private void finishBio(final String requestId, final boolean ok) {
+        if (requestId == null) {
+            return;
+        }
+        boolean first;
+        try {
+            first = bioPending.remove(requestId);
+        } catch (Throwable t) {
+            first = false;
+        }
+        if (!first) {
+            return;
+        }
+        final String script = "window.__nativeBioResult(" + JSONObject.quote(requestId) + ", "
+                + (ok ? "true" : "false") + ")";
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (webView != null) {
+                        webView.evaluateJavascript(script, null);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+    }
+
     public class NativeBridge {
 
         @JavascriptInterface
