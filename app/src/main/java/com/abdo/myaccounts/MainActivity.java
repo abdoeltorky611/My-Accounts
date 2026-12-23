@@ -134,8 +134,6 @@ public class MainActivity extends Activity {
             WebSettings settings = webView.getSettings();
             settings.setJavaScriptEnabled(true);
             settings.setDomStorageEnabled(true);
-            // Rasterize just beyond the screen so scrolled-in cards are not blank or half drawn.
-            settings.setOffscreenPreRaster(true);
             settings.setDatabaseEnabled(true);
             settings.setUseWideViewPort(true);
             settings.setLoadWithOverviewMode(false);
@@ -151,7 +149,7 @@ public class MainActivity extends Activity {
             settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
             String userAgent = settings.getUserAgentString();
             if (userAgent != null) {
-                settings.setUserAgentString(userAgent + " MyAccountsAndroid/1.9");
+                settings.setUserAgentString(userAgent + " MyAccountsAndroid/1.10");
             }
 
             CookieManager.getInstance().setAcceptCookie(true);
