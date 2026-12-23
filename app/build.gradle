@@ -1,5 +1,6 @@
 plugins {
     id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
 }
 
 def keystorePath = System.getenv("KEYSTORE_PATH")
@@ -11,11 +12,13 @@ android {
     compileSdk 34
 
     defaultConfig {
-        applicationId "com.abdo.myaccounts"
+        // Installs next to the old WebView app, so the old data is never touched.
+        applicationId "com.abdo.myaccounts.app"
         minSdk 24
         targetSdk 34
-        versionCode 9
-        versionName "1.8"
+        versionCode 1
+        versionName "2.0-beta1"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
     if (hasKeystore) {
@@ -31,28 +34,38 @@ android {
 
     buildTypes {
         debug {
-            if (hasKeystore) {
-                signingConfig signingConfigs.stable
-            }
+            if (hasKeystore) signingConfig signingConfigs.stable
         }
         release {
-            minifyEnabled false
-            if (hasKeystore) {
-                signingConfig signingConfigs.stable
-            }
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig hasKeystore ? signingConfigs.stable : signingConfigs.debug
         }
     }
 
+    buildFeatures { compose true }
+    composeOptions { kotlinCompilerExtensionVersion '1.5.14' }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-
-    lint {
-        abortOnError false
-    }
+    kotlinOptions { jvmTarget = '17' }
+    lint { abortOnError false }
 }
 
 dependencies {
-    implementation 'androidx.core:core:1.13.1'
+    def bom = platform('androidx.compose:compose-bom:2024.06.00')
+    implementation bom
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.material:material-icons-core'
+    implementation 'androidx.activity:activity-compose:1.9.0'
+    implementation 'androidx.core:core-ktx:1.13.1'
+
+    androidTestImplementation bom
+    androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test:runner:1.6.1'
+    debugImplementation 'androidx.compose.ui:ui-test-manifest'
 }

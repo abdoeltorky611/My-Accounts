@@ -11,3 +11,5 @@
 *.apk
 *.keystore
 *.jks
+
+results/
