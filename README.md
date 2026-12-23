@@ -77,7 +77,7 @@ window.addEventListener("myaccounts-native-result", function (e) {
 ## البناء
 
 - `package`: `com.abdo.myaccounts`
-- `minSdk 24` · `targetSdk 34` · `versionName 1.7`
+- `minSdk 24` · `targetSdk 34` · `versionName 1.8`
 - كل push على `main` بيبني APK على GitHub Actions، بيرفعها كـ artifact وبيحدّث release باسم `latest`.
 - التوقيع: `KEYSTORE_B64` و`KEYSTORE_PASSWORD` في إعدادات الريبو. من غيرهم البناء بيشتغل بس بمفتاح مؤقت ومش هيعمل تحديث فوق تسطيب قديم.
 - البناء محليًا: `gradle assembleDebug`

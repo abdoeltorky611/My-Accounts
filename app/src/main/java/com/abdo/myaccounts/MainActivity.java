@@ -63,7 +63,7 @@ public class MainActivity extends Activity {
     private static final String ALBUM = "My Accounts";
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_WRITE_STORAGE = 1002;
-    private static final int IMAGE_MAX_CHARS = 4000000;
+    private static final int IMAGE_MAX_CHARS = 40000000;
     private static final int FILE_MAX_CHARS = 64000000;
     private static final long CACHE_MAX_AGE_MS = 60L * 60L * 1000L;
     private static final int SPLASH_MAX_MS = 8000;
@@ -149,7 +149,7 @@ public class MainActivity extends Activity {
             settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
             String userAgent = settings.getUserAgentString();
             if (userAgent != null) {
-                settings.setUserAgentString(userAgent + " MyAccountsAndroid/1.7");
+                settings.setUserAgentString(userAgent + " MyAccountsAndroid/1.8");
             }
 
             CookieManager.getInstance().setAcceptCookie(true);
