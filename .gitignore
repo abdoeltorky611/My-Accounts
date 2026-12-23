@@ -11,3 +11,11 @@
 *.apk
 *.keystore
 *.jks
+
+# generated at build time from the deployed page
+app/src/main/assets/index.html
+app/src/main/assets/index.sha256
+app/src/main/assets/favicon-32.png
+app/src/main/assets/favicon-16.png
+app/src/main/assets/apple-touch-icon.png
+app/src/main/assets/manifest.webmanifest
