@@ -1801,6 +1801,46 @@ public class MainActivity extends FragmentActivity {
         super.onBackPressed();
     }
 
+    /**
+     * Nothing in the page may run while the app is in the background. Without this the WebView
+     * keeps its timers and animations going after he leaves the app, which is what drains the
+     * battery: the page ticks a 500 ms interval and re-renders on every tick.
+     */
+    @Override
+    protected void onPause() {
+        super.onPause();
+        try {
+            if (webView != null) {
+                webView.onPause();
+                webView.pauseTimers();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        try {
+            if (webView != null) {
+                webView.resumeTimers();
+                webView.onResume();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        try {
+            if (webView != null) {
+                webView.stopLoading();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
@@ -1815,6 +1855,12 @@ public class MainActivity extends FragmentActivity {
     @Override
     protected void onDestroy() {
         try {
+            if (root != null) {
+                root.removeCallbacks(splashTimeout);
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
             if (io != null) {
                 io.shutdownNow();
             }
@@ -1822,7 +1868,10 @@ public class MainActivity extends FragmentActivity {
         }
         try {
             if (webView != null) {
+                webView.stopLoading();
+                webView.pauseTimers();
                 webView.setWebChromeClient(null);
+                webView.setWebViewClient(null);
                 webView.destroy();
             }
         } catch (Throwable ignored) {
