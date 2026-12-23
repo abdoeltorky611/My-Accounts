@@ -26,6 +26,7 @@ import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -37,6 +38,7 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
+import android.widget.Toast;
 
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
@@ -198,6 +200,15 @@ public class MainActivity extends FragmentActivity {
                 }
 
                 @Override
+                public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                    boolean crashed = Build.VERSION.SDK_INT >= 26 && detail != null && detail.didCrash();
+                    recoverFromRendererGone(crashed);
+                    // Returning true means "we handled it". Without this the whole app is killed
+                    // when the page's renderer dies, which is what a huge restore file causes.
+                    return true;
+                }
+
+                @Override
                 public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                     return handleUri(request.getUrl());
                 }
@@ -289,6 +300,44 @@ public class MainActivity extends FragmentActivity {
             root.postDelayed(splashTimeout, SPLASH_MAX_MS);
         } catch (Throwable t) {
             dismissSplash();
+        }
+    }
+
+    /**
+     * Called when the page's renderer process is gone (out of memory or a crash). The WebView is
+     * unusable at that point, so drop it, tell the user, and build a fresh one on the same page.
+     * The page keeps its data in localStorage, so a reload is enough to get back to where he was.
+     */
+    private void recoverFromRendererGone(boolean crashed) {
+        try {
+            pendingFileCallback = null;
+        } catch (Throwable ignored) {
+        }
+        try {
+            if (webView != null) {
+                root.removeView(webView);
+                webView.setWebChromeClient(null);
+                webView.setWebViewClient(null);
+                webView.destroy();
+            }
+        } catch (Throwable ignored) {
+        }
+        webView = null;
+        try {
+            String text = crashed
+                    ? "\u062d\u0635\u0644\u062a \u0645\u0634\u0643\u0644\u0629 \u0641\u064a \u0627\u0644\u0635\u0641\u062d\u0629\u060c \u0648\u0628\u0646\u0641\u062a\u062d\u0647\u0627 \u062a\u0627\u0646\u064a"
+                    : "\u0627\u0644\u0630\u0627\u0643\u0631\u0629 \u0642\u0644\u062a\u060c \u0648\u0628\u0646\u0641\u062a\u062d \u0627\u0644\u0635\u0641\u062d\u0629 \u062a\u0627\u0646\u064a";
+            Toast.makeText(this, text, Toast.LENGTH_LONG).show();
+        } catch (Throwable ignored) {
+        }
+        try {
+            root.post(new Runnable() {
+                @Override
+                public void run() {
+                    createWebView();
+                }
+            });
+        } catch (Throwable ignored) {
         }
     }
 
