@@ -544,14 +544,17 @@ public class MainActivity extends FragmentActivity {
     private static final String VAULT_KEY_ALIAS = "myaccounts.vault.kek";
     private static final String VAULT_PREFS = "myaccounts_vault";
     private static final String VAULT_BLOB = "wrapped";
-    private static final int VAULT_AUTH_WINDOW = 60;
     private final Set<String> vaultPending = Collections.synchronizedSet(new HashSet<String>());
 
     private SharedPreferences vaultPrefs() {
         return getSharedPreferences(VAULT_PREFS, MODE_PRIVATE);
     }
 
-    /** The Keystore key: AES-256/GCM, usable only for a short window after the user authenticates. */
+    /**
+     * The Keystore key: AES-256/GCM, authorised one operation at a time by a fingerprint.
+     * Per-use authorisation is what lets store() work at any moment instead of only inside a
+     * time window after the phone was unlocked.
+     */
     private static SecretKey vaultKey(boolean create) throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
@@ -572,7 +575,6 @@ public class MainActivity extends FragmentActivity {
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256)
                 .setUserAuthenticationRequired(true)
-                .setUserAuthenticationValidityDurationSeconds(VAULT_AUTH_WINDOW)
                 .build());
         return generator.generateKey();
     }
@@ -628,8 +630,17 @@ public class MainActivity extends FragmentActivity {
         });
     }
 
-    private void showVaultPrompt(final String requestId, final String blob) {
+    /**
+     * Shows the fingerprint sheet bound to the given cipher. The Keystore key authorises exactly
+     * this one operation, so the cipher that comes back is the only one that can complete it.
+     */
+    private void showVaultPrompt(final String requestId, final Cipher cipher,
+                                 final boolean storing, final String payload) {
         try {
+            if (cipher == null) {
+                finishVault(requestId, false, null);
+                return;
+            }
             if (isFinishing() || (Build.VERSION.SDK_INT >= 17 && isDestroyed())) {
                 finishVault(requestId, false, null);
                 return;
@@ -638,7 +649,19 @@ public class MainActivity extends FragmentActivity {
                     new BiometricPrompt.AuthenticationCallback() {
                         @Override
                         public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
-                            vaultDecrypt(requestId, blob);
+                            Cipher authorised = cipher;
+                            try {
+                                if (result != null && result.getCryptoObject() != null
+                                        && result.getCryptoObject().getCipher() != null) {
+                                    authorised = result.getCryptoObject().getCipher();
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                            if (storing) {
+                                vaultEncrypt(requestId, authorised, payload);
+                            } else {
+                                vaultDecrypt(requestId, authorised, payload);
+                            }
                         }
 
                         @Override
@@ -658,13 +681,45 @@ public class MainActivity extends FragmentActivity {
                             | BiometricManager.Authenticators.BIOMETRIC_WEAK)
                     .setConfirmationRequired(false)
                     .build();
-            prompt.authenticate(info);
+            prompt.authenticate(info, new BiometricPrompt.CryptoObject(cipher));
         } catch (Throwable t) {
             finishVault(requestId, false, null);
         }
     }
 
-    private void vaultDecrypt(final String requestId, final String blob) {
+    /** Wraps the page's key with the finger-authorised cipher and keeps only the blob. */
+    private void vaultEncrypt(final String requestId, final Cipher cipher, final String payload) {
+        try {
+            io.execute(new Runnable() {
+                @Override
+                public void run() {
+                    boolean ok = false;
+                    try {
+                        byte[] iv = cipher.getIV();
+                        if (iv == null) {
+                            iv = new byte[0];
+                        }
+                        byte[] wrapped = cipher.doFinal(payload.getBytes(StandardCharsets.UTF_8));
+                        byte[] out = new byte[1 + iv.length + wrapped.length];
+                        out[0] = (byte) iv.length;
+                        System.arraycopy(iv, 0, out, 1, iv.length);
+                        System.arraycopy(wrapped, 0, out, 1 + iv.length, wrapped.length);
+                        ok = vaultPrefs().edit()
+                                .putString(VAULT_BLOB, Base64.encodeToString(out, Base64.NO_WRAP))
+                                .commit();
+                    } catch (Throwable t) {
+                        ok = false;
+                    }
+                    finishVault(requestId, ok, null);
+                }
+            });
+        } catch (Throwable t) {
+            finishVault(requestId, false, null);
+        }
+    }
+
+    /** Unwraps the stored blob with the finger-authorised cipher. */
+    private void vaultDecrypt(final String requestId, final Cipher cipher, final String blob) {
         try {
             io.execute(new Runnable() {
                 @Override
@@ -674,13 +729,8 @@ public class MainActivity extends FragmentActivity {
                         byte[] all = Base64.decode(blob, Base64.NO_WRAP);
                         int ivLen = all.length > 0 ? (all[0] & 0xFF) : 0;
                         if (ivLen > 0 && all.length > 1 + ivLen) {
-                            byte[] iv = new byte[ivLen];
-                            System.arraycopy(all, 1, iv, 0, ivLen);
                             byte[] wrapped = new byte[all.length - 1 - ivLen];
                             System.arraycopy(all, 1 + ivLen, wrapped, 0, wrapped.length);
-                            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-                            cipher.init(Cipher.DECRYPT_MODE, vaultKey(false),
-                                    new GCMParameterSpec(128, iv));
                             key = new String(cipher.doFinal(wrapped), StandardCharsets.UTF_8);
                         }
                     } catch (Throwable t) {
@@ -699,9 +749,9 @@ public class MainActivity extends FragmentActivity {
     }
 
     /**
-     * window.NativeVault. The page's AES key is never written anywhere in the clear: the Keystore
-     * key wraps it, that key needs the user to authenticate to be used, and only the small wrapped
-     * blob is kept in this app's private preferences.
+     * window.NativeVault. The page's AES key is never written anywhere in the clear: a Keystore
+     * key wraps it, every use of that key needs a fingerprint, and only the small wrapped blob is
+     * kept in this app's private preferences.
      */
     public class NativeVault {
 
@@ -739,24 +789,20 @@ public class MainActivity extends FragmentActivity {
                 io.execute(new Runnable() {
                     @Override
                     public void run() {
-                        boolean ok = false;
+                        Cipher cipher = null;
                         try {
-                            SecretKey key = vaultKeyFresh();
-                            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-                            cipher.init(Cipher.ENCRYPT_MODE, key);
-                            byte[] iv = cipher.getIV();
-                            byte[] wrapped = cipher.doFinal(payload.getBytes(StandardCharsets.UTF_8));
-                            byte[] out = new byte[1 + iv.length + wrapped.length];
-                            out[0] = (byte) iv.length;
-                            System.arraycopy(iv, 0, out, 1, iv.length);
-                            System.arraycopy(wrapped, 0, out, 1 + iv.length, wrapped.length);
-                            ok = vaultPrefs().edit()
-                                    .putString(VAULT_BLOB, Base64.encodeToString(out, Base64.NO_WRAP))
-                                    .commit();
+                            cipher = Cipher.getInstance("AES/GCM/NoPadding");
+                            cipher.init(Cipher.ENCRYPT_MODE, vaultKeyFresh());
                         } catch (Throwable t) {
-                            ok = false;
+                            cipher = null;
                         }
-                        finishVault(id, ok, null);
+                        final Cipher prepared = cipher;
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                showVaultPrompt(id, prepared, true, payload);
+                            }
+                        });
                     }
                 });
             } catch (Throwable t) {
@@ -781,10 +827,30 @@ public class MainActivity extends FragmentActivity {
             }
             final String stored = blob;
             try {
-                runOnUiThread(new Runnable() {
+                io.execute(new Runnable() {
                     @Override
                     public void run() {
-                        showVaultPrompt(id, stored);
+                        Cipher cipher = null;
+                        try {
+                            byte[] all = Base64.decode(stored, Base64.NO_WRAP);
+                            int ivLen = all.length > 0 ? (all[0] & 0xFF) : 0;
+                            if (ivLen > 0 && all.length > 1 + ivLen) {
+                                byte[] iv = new byte[ivLen];
+                                System.arraycopy(all, 1, iv, 0, ivLen);
+                                cipher = Cipher.getInstance("AES/GCM/NoPadding");
+                                cipher.init(Cipher.DECRYPT_MODE, vaultKey(false),
+                                        new GCMParameterSpec(128, iv));
+                            }
+                        } catch (Throwable t) {
+                            cipher = null;
+                        }
+                        final Cipher prepared = cipher;
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                showVaultPrompt(id, prepared, false, stored);
+                            }
+                        });
                     }
                 });
             } catch (Throwable t) {
