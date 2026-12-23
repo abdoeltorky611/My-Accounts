@@ -1,0 +1,150 @@
+12-23 12:13:18.417  1386  3754 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:18.427  1386  3754 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:18.432  1386  5267 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:18.449  1386  5267 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:18.454  1386  5251 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:18.500  1386  5251 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:18.507  1386  5251 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:18.516  1386  3765 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:18.530  1386  3765 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:18.535  1386  5252 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:18.546  1386  5252 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:18.551  1386  5198 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:18.815  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:18.815  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:18.906  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:18.906  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:19.081  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:19.193  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:19.261   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.common.stats.GmsCoreStatsService in 1000ms for start-requested
+12-23 12:13:19.261   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.chimera.PersistentDirectBootAwareApiService in 10993ms for connection
+12-23 12:13:19.262   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/com.google.android.location.network.NetworkLocationService in 20993ms for connection
+12-23 12:13:19.262   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/com.google.android.contextmanager.service.ContextManagerService in 30992ms for start-requested
+12-23 12:13:19.262   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/com.google.android.location.fused.FusedLocationService in 40992ms for connection
+12-23 12:13:19.262   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.thunderbird.EmergencyPersistentService in 50992ms for start-requested
+12-23 12:13:19.263   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.location.geocode.GeocodeService in 60991ms for connection
+12-23 12:13:19.263   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/com.google.android.location.internal.server.HardwareArProviderService in 70991ms for connection
+12-23 12:13:19.263   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.auth.setup.devicesignals.LockScreenService in 80991ms for start-requested
+12-23 12:13:19.263   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.lockbox.service.LockboxBrokerService in 90991ms for connection
+12-23 12:13:19.263   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.gcm.nts.SchedulerService in 100991ms for start-requested
+12-23 12:13:19.263   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.nearby.sharing.ReceiveSurfaceService in 110991ms for start-requested
+12-23 12:13:19.264   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.gcm.GcmService in 120990ms for start-requested
+12-23 12:13:19.264   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.chimera.PersistentApiService in 130990ms for connection
+12-23 12:13:19.265   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.geotimezone.GeoTimeZoneService in 140990ms for connection
+12-23 12:13:19.265   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.location.persistent.LocationPersistentService in 150989ms for start-requested
+12-23 12:13:19.265   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.nearby.messages.service.NearbyMessagesService in 160989ms for start-requested
+12-23 12:13:19.265   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/com.google.android.location.internal.server.GoogleLocationService in 170989ms for start-requested
+12-23 12:13:19.265   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.nearby.exposurenotification.service.ExposureMatchingService in 180989ms for start-requested
+12-23 12:13:19.265   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.clearcut.debug.ClearcutDebugDumpService in 190989ms for start-requested
+12-23 12:13:19.265   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.fido.fido2.pollux.CableAuthenticatorService in 200989ms for start-requested
+12-23 12:13:19.266   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.chimera.PersistentBoundBrokerService in 210989ms for connection
+12-23 12:13:19.266   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.chimera.PersistentIntentOperationService in 220989ms for start-requested
+12-23 12:13:19.266   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.deviceconnection.service.DeviceConnectionWatcherService in 230988ms for start-requested
+12-23 12:13:19.266   519  2153 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/com.google.android.location.internal.GoogleLocationManagerService in 240988ms for start-requested
+12-23 12:13:19.287   519  2502 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.chimera.GmsIntentOperationService in 250967ms for start-requested
+12-23 12:13:19.288   519  2502 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.chimera.container.ExternalFileApkService in 260967ms for start-requested
+12-23 12:13:19.288   519  2502 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.chimera.GmsBoundBrokerService in 270967ms for connection
+12-23 12:13:19.288   519  2502 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.icing.service.AppIndexingService in 280967ms for connection
+12-23 12:13:19.307   519   548 W ActivityManager: Rescheduling restart of crashed service com.google.android.gms/.chimera.GmsIntentOperationService in 981ms for other
+12-23 12:13:19.307   519   548 W ActivityManager: Rescheduling restart of crashed service com.google.android.gms/.chimera.container.ExternalFileApkService in 10981ms for other
+12-23 12:13:19.307   519   548 W ActivityManager: Rescheduling restart of crashed service com.google.android.gms/.chimera.GmsBoundBrokerService in 20981ms for other
+12-23 12:13:19.307   519   548 W ActivityManager: Rescheduling restart of crashed service com.google.android.gms/.icing.service.AppIndexingService in 30981ms for other
+12-23 12:13:19.623  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:19.628  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:19.860  5306  5413 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:19.889  5306  5415 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:20.047   519  2390 W ActivityManager: Scheduling restart of crashed service com.google.android.gms/.chimera.UiIntentOperationService in 1000ms for start-requested
+12-23 12:13:21.853  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:21.854  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:22.014  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:22.016  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:22.267  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:22.268  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:24.492  5306  5404 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:25.481   519   572 I AppsFilter: interaction: PackageSetting{5ecef72 com.abdo.myaccounts/10192} -> PackageSetting{da937a8 com.google.android.contacts/10155} BLOCKED
+12-23 12:13:26.055  5392  5488 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:26.732  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:26.733  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:26.829  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:26.829  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:27.086  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:27.166  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:27.570  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:27.571  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:28.276  5306  5405 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.311  5306  5405 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.336  5306  5405 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.359  5306  5717 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.364  5306  5718 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.378  5306  5718 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.394  5306  5718 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.407  5306  5718 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.414  5306  5726 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.480  5306  5726 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.505  5306  5726 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.518  5306  5729 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.559  5306  5719 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.579  5306  5719 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.615  5306  5728 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.630  5306  5719 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.646  5306  5728 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.689  5306  5728 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.701  5306  5408 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.708  5306  5408 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.714  5306  5408 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.728  5306  5408 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:28.973  5306  5720 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:29.038  5306  5719 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:29.071  5306  5719 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:29.089  5306  5719 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:29.107  5306  5720 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:29.129  5306  5717 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:29.165  5306  5717 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:29.189  5306  5717 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:29.251  5306  5717 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:29.309  5306  5717 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:29.318  5306  5717 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:29.488  1763  2290 W A       : Can't format flag AndroidGsaVelourJars__velour_crashtest_jar__name to integer.
+12-23 12:13:29.513  5306  5404 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:29.809  1763  2250 W A       : Can't format flag AndroidGsaVelourJars__velour_crashtest_jar__name to integer.
+12-23 12:13:30.196  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:30.197  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:30.197  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:30.310  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:30.475  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:30.598  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:30.713  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:30.828  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:30.965  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:31.089  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:31.199  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:31.425  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:31.425  3404  3704 E chromium: [ERROR:tile_manager.cc(835)] WARNING: tile memory limits exceeded, some content may not draw
+12-23 12:13:32.856  5306  5729 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:32.992   519   572 I AppsFilter: interaction: PackageSetting{5ecef72 com.abdo.myaccounts/10192} -> PackageSetting{2269466 com.google.android.contacts/10155} BLOCKED
+12-23 12:13:33.048  5306  5729 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:33.146  1763  2290 W A       : Can't format flag AndroidGsaVelourJars__velour_crashtest_jar__name to integer.
+12-23 12:13:33.236  5306  5404 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:33.247  5306  5728 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:33.266  5306  5729 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:33.284  5306  5729 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:33.301  5306  5729 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:33.329  5306  5729 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:33.332  5306  5677 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:33.354  5306  5719 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:33.439  5306  5726 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:33.444  5306  5716 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:33.449  5306  5729 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:33.454  5306  5729 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:33.709  5306  5726 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:33.800  5306  5726 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:33.890  5306  5718 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:33.901  1763  2250 W A       : Can't format flag AndroidGsaVelourJars__velour_crashtest_jar__name to integer.
+12-23 12:13:33.998  5306  5718 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:34.053  5306  5718 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:34.059  5306  5677 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:34.111  5306  5719 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:34.153  1763  2290 W A       : Can't format flag AndroidGsaVelourJars__velour_crashtest_jar__name to integer.
+12-23 12:13:34.218  5306  5729 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:34.225  5306  5718 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.
+12-23 12:13:34.365  5306  5729 I NamespaceManager: Package com.google.android.crashrecovery name not found! Using module version.

@@ -1,0 +1,3 @@
+    topResumedActivity=ActivityRecord{f60e80f u0 com.abdo.myaccounts/.MainActivity t8}
+  ResumedActivity: ActivityRecord{f60e80f u0 com.abdo.myaccounts/.MainActivity t8}
+pid: 3178
