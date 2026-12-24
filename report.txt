@@ -1,0 +1,7 @@
+20 sections, 60 cards
+gpu cells 30 bitmap decos 30 soft class False
+gpu frames {"n":509,"median":17,"p90":33,"over50ms":33}
+gpu scroll before 0 after back 0
+soft cells 30 bitmap decos 30 soft class True
+soft frames {"n":268,"median":17,"p90":117,"over50ms":82}
+soft scroll before 0 after back 0
