@@ -17,7 +17,7 @@ def reload(soft):
     cdp('Page.reload'); time.sleep(12)
 def run(tag,soft):
     reload(soft); shot(tag+'-0-home')
-    js("document.querySelector('.ma-deck-card.is-front').click()"); time.sleep(5); shot(tag+'-1-section')
+    sh('input','tap','540','470'); time.sleep(6); shot(tag+'-1-section')
     print(tag,'cells',js("document.querySelectorAll('.ma-cell').length"),'bitmap decos',js("document.querySelectorAll('.ma-cell img.ma-deco-img').length"),'soft class',js("document.documentElement.classList.contains('ma-soft')"))
     js("window.__f=[];window.__go=1;(function t(p){requestAnimationFrame(function(n){if(p)__f.push(n-p);if(__go)t(n)})})()")
     for i in range(6): sh('input','swipe','540','1900','540','500','250'); time.sleep(.3)
