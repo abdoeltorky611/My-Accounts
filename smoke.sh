@@ -1,5 +1,5 @@
 mkdir -p results
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+timeout 120 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c
 adb shell am start -W -n com.abdo.myaccounts/.MainActivity
 sleep 30
