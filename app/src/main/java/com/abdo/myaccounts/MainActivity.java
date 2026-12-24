@@ -154,6 +154,7 @@ public class MainActivity extends FragmentActivity {
 
             WebSettings settings = webView.getSettings();
             settings.setJavaScriptEnabled(true);
+            WebView.setWebContentsDebuggingEnabled(true); // test branch only
             settings.setDomStorageEnabled(true);
             settings.setDatabaseEnabled(true);
             settings.setUseWideViewPort(true);
