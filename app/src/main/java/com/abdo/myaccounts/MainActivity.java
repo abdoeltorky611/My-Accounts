@@ -882,6 +882,26 @@ public class MainActivity extends FragmentActivity {
             return "1";
         }
 
+        /**
+         * Draws the page on the CPU instead of the GPU. Used on screens full of cards, where some
+         * phones leave parts of the cards undrawn.
+         */
+        @JavascriptInterface
+        public void setSoftRender(final boolean on) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        int type = on ? View.LAYER_TYPE_SOFTWARE : View.LAYER_TYPE_NONE;
+                        if (webView != null && webView.getLayerType() != type) {
+                            webView.setLayerType(type, null);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        }
+
         @JavascriptInterface
         public String deviceInfo() {
             try {
