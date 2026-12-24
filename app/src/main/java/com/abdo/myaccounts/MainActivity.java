@@ -1811,6 +1811,8 @@ public class MainActivity extends FragmentActivity {
         super.onPause();
         try {
             if (webView != null) {
+                // Write any pending change before the page is frozen.
+                webView.evaluateJavascript("window.__maFlush&&window.__maFlush()", null);
                 webView.onPause();
                 webView.pauseTimers();
             }
