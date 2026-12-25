@@ -995,6 +995,62 @@ public class MainActivity extends FragmentActivity {
             }
         }
 
+        /** A backup of any size arrives in pieces and is written straight to a temporary file. */
+        @JavascriptInterface
+        public synchronized boolean beginSave(String filename) {
+            closeChunked();
+            if (Build.VERSION.SDK_INT < 29 || !isTrustedPage()) {
+                return false;
+            }
+            try {
+                chunkFile = File.createTempFile("backup", ".part", getCacheDir());
+                chunkOut = new FileOutputStream(chunkFile);
+                return true;
+            } catch (Throwable t) {
+                closeChunked();
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public synchronized boolean appendSave(String base64) {
+            try {
+                if (chunkOut == null || base64 == null) {
+                    return false;
+                }
+                chunkOut.write(android.util.Base64.decode(base64, android.util.Base64.DEFAULT));
+                return true;
+            } catch (Throwable t) {
+                closeChunked();
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public synchronized boolean finishSave(String unused, final String filename) {
+            final File source = chunkFile;
+            final OutputStream out = chunkOut;
+            chunkFile = null;
+            chunkOut = null;
+            if (source == null || out == null) {
+                notifyResult("finishSave", false, null, "no data", null, null);
+                return false;
+            }
+            try {
+                out.close();
+            } catch (Throwable t) {
+                notifyResult("finishSave", false, null, "write: " + describe(t), null, null);
+                return false;
+            }
+            io.execute(new Runnable() {
+                @Override
+                public void run() {
+                    publishDownload(source, filename);
+                }
+            });
+            return true;
+        }
+
         @JavascriptInterface
         public boolean saveFile(String dataUrl, String filename) {
             try {
@@ -1003,6 +1059,69 @@ public class MainActivity extends FragmentActivity {
                 reportThrown("saveFile", t);
                 return false;
             }
+        }
+    }
+
+    private File chunkFile;
+    private OutputStream chunkOut;
+
+    private void closeChunked() {
+        try {
+            if (chunkOut != null) {
+                chunkOut.close();
+            }
+        } catch (Throwable ignored) {
+        }
+        if (chunkFile != null) {
+            chunkFile.delete();
+        }
+        chunkOut = null;
+        chunkFile = null;
+    }
+
+    /** Copies the finished temporary file into Downloads and checks the size that landed. */
+    private void publishDownload(File source, String filename) {
+        ContentResolver resolver = getContentResolver();
+        Uri uri = null;
+        String name = filename == null ? "myaccounts-backup.json"
+                : filename.replaceAll("[\\\\/:*?\"<>|]", "_");
+        try {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Downloads.DISPLAY_NAME, name);
+            values.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+            values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + ALBUM);
+            values.put(MediaStore.Downloads.IS_PENDING, 1);
+            uri = resolver.insert(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values);
+            if (uri == null) {
+                throw new IOException("insert returned null");
+            }
+            long total = 0;
+            byte[] buffer = new byte[65536];
+            try (java.io.InputStream in = new java.io.FileInputStream(source);
+                 OutputStream os = resolver.openOutputStream(uri)) {
+                int read;
+                while ((read = in.read(buffer)) > 0) {
+                    os.write(buffer, 0, read);
+                    total += read;
+                }
+            }
+            if (total != source.length()) {
+                throw new IOException("size mismatch");
+            }
+            ContentValues done = new ContentValues();
+            done.put(MediaStore.Downloads.IS_PENDING, 0);
+            resolver.update(uri, done, null, null);
+            notifyResult("finishSave", true, uri.toString(), null, "mediastore", null);
+        } catch (Throwable t) {
+            if (uri != null) {
+                try {
+                    resolver.delete(uri, null, null);
+                } catch (Throwable ignored) {
+                }
+            }
+            notifyResult("finishSave", false, null, "save: " + describe(t), null, null);
+        } finally {
+            source.delete();
         }
     }
 
@@ -1814,11 +1933,25 @@ public class MainActivity extends FragmentActivity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
+        if (webView == null) {
+            super.onBackPressed();
             return;
         }
-        super.onBackPressed();
+        // The page knows which screen it is on; browser history does not say reliably.
+        webView.evaluateJavascript("window.__maBack?window.__maBack():'none'",
+                new android.webkit.ValueCallback<String>() {
+                    @Override
+                    public void onReceiveValue(String value) {
+                        if ("\"handled\"".equals(value)) {
+                            return;
+                        }
+                        if (!"\"root\"".equals(value) && webView.canGoBack()) {
+                            webView.goBack();
+                            return;
+                        }
+                        finish();
+                    }
+                });
     }
 
     /**
