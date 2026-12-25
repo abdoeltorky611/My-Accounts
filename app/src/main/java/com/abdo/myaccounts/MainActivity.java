@@ -83,6 +83,7 @@ public class MainActivity extends FragmentActivity {
     private static final String ALBUM = "My Accounts";
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_WRITE_STORAGE = 1002;
+    private static final int REQ_GOOGLE = 1003;
     private static final int IMAGE_MAX_CHARS = 40000000;
     private static final int FILE_MAX_CHARS = 64000000;
     private static final long CACHE_MAX_AGE_MS = 60L * 60L * 1000L;
@@ -182,6 +183,7 @@ public class MainActivity extends FragmentActivity {
             webView.addJavascriptInterface(new NativeBio(), BIO_NAME);
             webView.addJavascriptInterface(new NativeVault(), VAULT_NAME);
             webView.addJavascriptInterface(new NativeSecret(), "NativeSecret");
+            webView.addJavascriptInterface(new NativeGoogle(), "NativeGoogle");
 
             webView.setWebViewClient(new WebViewClient() {
                 @Override
@@ -873,6 +875,84 @@ public class MainActivity extends FragmentActivity {
                 }
             } catch (Throwable ignored) {
             }
+        }
+    }
+
+    private void googleResult(final String token, final String error) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (webView != null) {
+                    webView.evaluateJavascript("window.__maGoogle&&window.__maGoogle("
+                            + JSONObject.quote(token == null ? "" : token) + ","
+                            + JSONObject.quote(error == null ? "" : error) + ")", null);
+                }
+            }
+        });
+    }
+
+    private static String googleError(Throwable t) {
+        if (t instanceof com.google.android.gms.common.api.ApiException) {
+            return "code " + ((com.google.android.gms.common.api.ApiException) t).getStatusCode();
+        }
+        return describe(t);
+    }
+
+    private void authorizeGoogle(final boolean interactive) {
+        try {
+            com.google.android.gms.auth.api.identity.AuthorizationRequest request =
+                    com.google.android.gms.auth.api.identity.AuthorizationRequest.builder()
+                            .setRequestedScopes(java.util.Collections.singletonList(
+                                    new com.google.android.gms.common.api.Scope(
+                                            "https://www.googleapis.com/auth/drive.file")))
+                            .build();
+            com.google.android.gms.auth.api.identity.Identity.getAuthorizationClient(this)
+                    .authorize(request)
+                    .addOnSuccessListener(result -> {
+                        if (!result.hasResolution()) {
+                            googleResult(result.getAccessToken(), null);
+                        } else if (!interactive) {
+                            googleResult(null, "sign-in");
+                        } else {
+                            try {
+                                startIntentSenderForResult(result.getPendingIntent().getIntentSender(),
+                                        REQ_GOOGLE, null, 0, 0, 0);
+                            } catch (Throwable t) {
+                                googleResult(null, googleError(t));
+                            }
+                        }
+                    })
+                    .addOnFailureListener(e -> googleResult(null, googleError(e)));
+        } catch (Throwable t) {
+            googleResult(null, googleError(t));
+        }
+    }
+
+    /** Google Drive access for the encrypted backup. The page only ever gets a short-lived token. */
+    public class NativeGoogle {
+
+        @JavascriptInterface
+        public void authorize(final boolean interactive, final String staleToken) {
+            if (!isTrustedPage()) {
+                return;
+            }
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (staleToken != null && staleToken.length() > 0) {
+                        try {
+                            com.google.android.gms.auth.api.identity.Identity
+                                    .getAuthorizationClient(MainActivity.this)
+                                    .clearToken(com.google.android.gms.auth.api.identity.ClearTokenRequest
+                                            .builder().setToken(staleToken).build())
+                                    .addOnCompleteListener(done -> authorizeGoogle(interactive));
+                            return;
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    authorizeGoogle(interactive);
+                }
+            });
         }
     }
 
@@ -1866,7 +1946,8 @@ public class MainActivity extends FragmentActivity {
             return null;
         }
         // The one address the page may reach: the encrypted backup, over HTTPS only.
-        if ("https".equalsIgnoreCase(scheme) && "api.github.com".equalsIgnoreCase(uri.getHost())) {
+        if ("https".equalsIgnoreCase(scheme) && ("api.github.com".equalsIgnoreCase(uri.getHost())
+                || "www.googleapis.com".equalsIgnoreCase(uri.getHost()))) {
             return null;
         }
         String path = uri.getPath();
@@ -1968,6 +2049,15 @@ public class MainActivity extends FragmentActivity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQ_GOOGLE) {
+            try {
+                googleResult(com.google.android.gms.auth.api.identity.Identity.getAuthorizationClient(this)
+                        .getAuthorizationResultFromIntent(data).getAccessToken(), null);
+            } catch (Throwable t) {
+                googleResult(null, googleError(t));
+            }
+            return;
+        }
         if (requestCode == REQ_FILE_CHOOSER) {
             if (pendingFileCallback == null) {
                 super.onActivityResult(requestCode, resultCode, data);
