@@ -181,6 +181,7 @@ public class MainActivity extends FragmentActivity {
             webView.addJavascriptInterface(new NativeBridge(), BRIDGE_NAME);
             webView.addJavascriptInterface(new NativeBio(), BIO_NAME);
             webView.addJavascriptInterface(new NativeVault(), VAULT_NAME);
+            webView.addJavascriptInterface(new NativeSecret(), "NativeSecret");
 
             webView.setWebViewClient(new WebViewClient() {
                 @Override
@@ -871,6 +872,69 @@ public class MainActivity extends FragmentActivity {
                     store.deleteEntry(VAULT_KEY_ALIAS);
                 }
             } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** Keeps the backup token and key encrypted under an Android Keystore key. */
+    public class NativeSecret {
+
+        private javax.crypto.SecretKey key() throws Exception {
+            KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+            store.load(null);
+            java.security.Key existing = store.getKey("ma_backup_secret", null);
+            if (existing != null) {
+                return (javax.crypto.SecretKey) existing;
+            }
+            javax.crypto.KeyGenerator generator = javax.crypto.KeyGenerator.getInstance(
+                    KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+            generator.init(new android.security.keystore.KeyGenParameterSpec.Builder("ma_backup_secret",
+                    KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .build());
+            return generator.generateKey();
+        }
+
+        @JavascriptInterface
+        public boolean put(String name, String value) {
+            if (!isTrustedPage() || name == null) {
+                return false;
+            }
+            try {
+                android.content.SharedPreferences prefs = getSharedPreferences("ma_secret", Context.MODE_PRIVATE);
+                if (value == null || value.length() == 0) {
+                    return prefs.edit().remove(name).commit();
+                }
+                javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+                cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key());
+                String packed = android.util.Base64.encodeToString(cipher.getIV(), android.util.Base64.NO_WRAP) + ":"
+                        + android.util.Base64.encodeToString(cipher.doFinal(value.getBytes("UTF-8")),
+                                android.util.Base64.NO_WRAP);
+                return prefs.edit().putString(name, packed).commit();
+            } catch (Throwable t) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public String get(String name) {
+            if (!isTrustedPage() || name == null) {
+                return "";
+            }
+            try {
+                String packed = getSharedPreferences("ma_secret", Context.MODE_PRIVATE).getString(name, null);
+                if (packed == null) {
+                    return "";
+                }
+                String[] parts = packed.split(":");
+                javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+                cipher.init(javax.crypto.Cipher.DECRYPT_MODE, key(), new javax.crypto.spec.GCMParameterSpec(
+                        128, android.util.Base64.decode(parts[0], android.util.Base64.NO_WRAP)));
+                return new String(cipher.doFinal(android.util.Base64.decode(parts[1], android.util.Base64.NO_WRAP)),
+                        "UTF-8");
+            } catch (Throwable t) {
+                return "";
             }
         }
     }
@@ -1799,6 +1863,10 @@ public class MainActivity extends FragmentActivity {
     private WebResourceResponse serveBundled(Uri uri) {
         String scheme = uri == null ? null : uri.getScheme();
         if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)) {
+            return null;
+        }
+        // The one address the page may reach: the encrypted backup, over HTTPS only.
+        if ("https".equalsIgnoreCase(scheme) && "api.github.com".equalsIgnoreCase(uri.getHost())) {
             return null;
         }
         String path = uri.getPath();
