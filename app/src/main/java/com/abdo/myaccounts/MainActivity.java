@@ -85,7 +85,7 @@ public class MainActivity extends FragmentActivity {
     private static final String ALBUM = "My Accounts";
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_WRITE_STORAGE = 1002;
-    private static final int REQ_DRIVE = 1003;
+    private static final int REQ_DRIVE = 1003, REQ_DRIVE_COPY = 1004;
     private static final int IMAGE_MAX_CHARS = 40000000;
     private static final int FILE_MAX_CHARS = 64000000;
     private static final long CACHE_MAX_AGE_MS = 60L * 60L * 1000L;
@@ -201,13 +201,12 @@ public class MainActivity extends FragmentActivity {
                 @Override
                 public void onPageFinished(WebView view, String url) {
                     lastKnownUrl = url;
-                    dismissSplash();
+                    dismissSplashWhenDrawn(view);
                 }
 
                 @Override
                 public void onPageCommitVisible(WebView view, String url) {
                     lastKnownUrl = url;
-                    dismissSplash();
                 }
 
                 @Override
@@ -389,6 +388,28 @@ public class MainActivity extends FragmentActivity {
             dismissSplash();
         }
     };
+
+    private void dismissSplashWhenDrawn(final WebView view) {
+        if (splash == null || view == null) {
+            return;
+        }
+        view.evaluateJavascript("!!document.querySelector('[class^=\'ma-\']')",
+                new android.webkit.ValueCallback<String>() {
+                    @Override
+                    public void onReceiveValue(String value) {
+                        if ("true".equals(value)) {
+                            dismissSplash();
+                        } else if (splash != null) {
+                            view.postDelayed(new Runnable() {
+                                @Override
+                                public void run() {
+                                    dismissSplashWhenDrawn(view);
+                                }
+                            }, 100);
+                        }
+                    }
+                });
+    }
 
     private void dismissSplash() {
         final View view = splash;
@@ -901,7 +922,7 @@ public class MainActivity extends FragmentActivity {
         return getSharedPreferences("ma_drive", Context.MODE_PRIVATE);
     }
 
-    private void drivePicked(int resultCode, Intent data) {
+    private void drivePicked(int resultCode, Intent data, String key) {
         Uri uri = data == null ? null : data.getData();
         if (resultCode != Activity.RESULT_OK || uri == null) {
             driveResult("pick", false, "\u0645\u0627\u0627\u062e\u062a\u0631\u062a\u0634 \u0645\u0643\u0627\u0646");
@@ -910,7 +931,7 @@ public class MainActivity extends FragmentActivity {
         try {
             getContentResolver().takePersistableUriPermission(uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-            drivePrefs().edit().putString("uri", uri.toString()).commit();
+            drivePrefs().edit().putString(key, uri.toString()).commit();
             String name = "MyAccounts-backup.mab";
             try (android.database.Cursor cursor = getContentResolver().query(uri,
                     new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
@@ -925,6 +946,33 @@ public class MainActivity extends FragmentActivity {
             driveResult("pick", true, info.toString());
         } catch (Throwable t) {
             driveResult("pick", false, describe(t));
+        }
+    }
+
+    /** Returns null on success. "wt" truncates; a plain "w" can leave the tail of an older file. */
+    private String writeBackup(File temp, String target) {
+        try (InputStream in = new FileInputStream(temp);
+             OutputStream out = getContentResolver().openOutputStream(Uri.parse(target), "wt")) {
+            byte[] buffer = new byte[65536];
+            int read;
+            while ((read = in.read(buffer)) > 0) {
+                out.write(buffer, 0, read);
+            }
+            return null;
+        } catch (Throwable t) {
+            return describe(t);
+        }
+    }
+
+    private void releaseBackup(String key) {
+        String saved = drivePrefs().getString(key, null);
+        drivePrefs().edit().remove(key).commit();
+        if (saved != null) {
+            try {
+                getContentResolver().releasePersistableUriPermission(Uri.parse(saved),
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            } catch (Throwable ignored) {
+            }
         }
     }
 
@@ -1061,16 +1109,13 @@ public class MainActivity extends FragmentActivity {
                         driveResult("write", false, "\u0627\u062e\u062a\u0627\u0631 \u0645\u0643\u0627\u0646 \u0627\u0644\u0646\u0633\u062e\u0629 \u0645\u0646 \u062c\u062f\u064a\u062f");
                         return;
                     }
-                    // "wt" truncates; a plain "w" can leave the tail of a longer old file behind.
-                    try (InputStream in = new FileInputStream(temp);
-                         OutputStream out = getContentResolver().openOutputStream(Uri.parse(saved), "wt")) {
-                        byte[] buffer = new byte[65536];
-                        int read;
-                        while ((read = in.read(buffer)) > 0) {
-                            out.write(buffer, 0, read);
-                        }
-                    } catch (Throwable t) {
-                        driveResult("write", false, "\u0645\u0642\u062f\u0631\u062a\u0634 \u0623\u0643\u062a\u0628 \u0627\u0644\u0645\u0644\u0641: " + describe(t));
+                    String problem = writeBackup(temp, saved);
+                    String second = drivePrefs().getString("uri2", null);
+                    String secondProblem = second == null ? null : writeBackup(temp, second);
+                    if (problem != null || secondProblem != null) {
+                        driveResult("write", false, problem != null
+                                ? "\u0645\u0642\u062f\u0631\u062a\u0634 \u0623\u0643\u062a\u0628 \u0627\u0644\u0645\u0644\u0641 \u0627\u0644\u0623\u0633\u0627\u0633\u064a: " + problem
+                                : "\u0645\u0642\u062f\u0631\u062a\u0634 \u0623\u0643\u062a\u0628 \u0627\u0644\u0646\u0633\u062e\u0629 \u0627\u0644\u062a\u0627\u0646\u064a\u0629: " + secondProblem);
                         return;
                     }
                     temp.delete();
@@ -1084,15 +1129,38 @@ public class MainActivity extends FragmentActivity {
             if (!isTrustedPage()) {
                 return;
             }
-            String saved = drivePrefs().getString("uri", null);
-            drivePrefs().edit().remove("uri").commit();
-            if (saved != null) {
-                try {
-                    getContentResolver().releasePersistableUriPermission(Uri.parse(saved),
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                } catch (Throwable ignored) {
-                }
+            releaseBackup("uri");
+            releaseBackup("uri2");
+        }
+
+        /** A second file, kept identical to the first (for example one on the phone, one in Drive). */
+        @JavascriptInterface
+        public void pickCopy(final String suggestedName) {
+            if (!isTrustedPage()) {
+                return;
             }
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        intent.setType("application/octet-stream");
+                        intent.putExtra(Intent.EXTRA_TITLE, suggestedName);
+                        startActivityForResult(intent, REQ_DRIVE_COPY);
+                    } catch (Throwable t) {
+                        driveResult("pick", false, describe(t));
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void forgetCopy() {
+            if (!isTrustedPage()) {
+                return;
+            }
+            releaseBackup("uri2");
         }
     }
 
@@ -2190,7 +2258,11 @@ public class MainActivity extends FragmentActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == REQ_DRIVE) {
-            drivePicked(resultCode, data);
+            drivePicked(resultCode, data, "uri");
+            return;
+        }
+        if (requestCode == REQ_DRIVE_COPY) {
+            drivePicked(resultCode, data, "uri2");
             return;
         }
         if (requestCode == REQ_FILE_CHOOSER) {
@@ -2227,7 +2299,7 @@ public class MainActivity extends FragmentActivity {
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         if (webView == null) {
-            super.onBackPressed();
+            moveTaskToBack(true);
             return;
         }
         // The page knows which screen it is on; browser history does not say reliably.
@@ -2242,9 +2314,28 @@ public class MainActivity extends FragmentActivity {
                             webView.goBack();
                             return;
                         }
-                        finish();
+                        leaveFromHome();
                     }
                 });
+    }
+
+    private long lastRootBack;
+
+    /**
+     * On the first screen one swipe only warns. The second one sends the app to the
+     * background instead of closing it, so coming back does not reload everything.
+     */
+    private void leaveFromHome() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - lastRootBack < 2500) {
+            lastRootBack = 0;
+            moveTaskToBack(true);
+            return;
+        }
+        lastRootBack = now;
+        android.widget.Toast.makeText(this,
+                "\u0627\u0633\u062d\u0628 \u062a\u0627\u0646\u064a \u0644\u0644\u062e\u0631\u0648\u062c",
+                android.widget.Toast.LENGTH_SHORT).show();
     }
 
     /**
