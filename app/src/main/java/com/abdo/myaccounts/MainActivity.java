@@ -1,5 +1,7 @@
 package com.abdo.myaccounts;
 
+import java.io.InputStream;
+import java.io.FileInputStream;
 import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
@@ -83,7 +85,7 @@ public class MainActivity extends FragmentActivity {
     private static final String ALBUM = "My Accounts";
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_WRITE_STORAGE = 1002;
-    private static final int REQ_GOOGLE = 1003;
+    private static final int REQ_DRIVE = 1003;
     private static final int IMAGE_MAX_CHARS = 40000000;
     private static final int FILE_MAX_CHARS = 64000000;
     private static final long CACHE_MAX_AGE_MS = 60L * 60L * 1000L;
@@ -183,7 +185,7 @@ public class MainActivity extends FragmentActivity {
             webView.addJavascriptInterface(new NativeBio(), BIO_NAME);
             webView.addJavascriptInterface(new NativeVault(), VAULT_NAME);
             webView.addJavascriptInterface(new NativeSecret(), "NativeSecret");
-            webView.addJavascriptInterface(new NativeGoogle(), "NativeGoogle");
+            webView.addJavascriptInterface(new NativeDrive(), "NativeDrive");
 
             webView.setWebViewClient(new WebViewClient() {
                 @Override
@@ -878,81 +880,219 @@ public class MainActivity extends FragmentActivity {
         }
     }
 
-    private void googleResult(final String token, final String error) {
+    private void driveResult(final String event, final boolean ok, final String info) {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
                 if (webView != null) {
-                    webView.evaluateJavascript("window.__maGoogle&&window.__maGoogle("
-                            + JSONObject.quote(token == null ? "" : token) + ","
-                            + JSONObject.quote(error == null ? "" : error) + ")", null);
+                    webView.evaluateJavascript("window.__maDrive&&window.__maDrive("
+                            + JSONObject.quote(event) + "," + ok + ","
+                            + JSONObject.quote(info == null ? "" : info) + ")", null);
                 }
             }
         });
     }
 
-    private static String googleError(Throwable t) {
-        if (t instanceof com.google.android.gms.common.api.ApiException) {
-            return "code " + ((com.google.android.gms.common.api.ApiException) t).getStatusCode();
-        }
-        return describe(t);
+    private File driveTemp() {
+        return new File(getCacheDir(), "drive-backup.tmp");
     }
 
-    private void authorizeGoogle(final boolean interactive) {
+    private android.content.SharedPreferences drivePrefs() {
+        return getSharedPreferences("ma_drive", Context.MODE_PRIVATE);
+    }
+
+    private void drivePicked(int resultCode, Intent data) {
+        Uri uri = data == null ? null : data.getData();
+        if (resultCode != Activity.RESULT_OK || uri == null) {
+            driveResult("pick", false, "\u0645\u0627\u0627\u062e\u062a\u0631\u062a\u0634 \u0645\u0643\u0627\u0646");
+            return;
+        }
         try {
-            com.google.android.gms.auth.api.identity.AuthorizationRequest request =
-                    com.google.android.gms.auth.api.identity.AuthorizationRequest.builder()
-                            .setRequestedScopes(java.util.Collections.singletonList(
-                                    new com.google.android.gms.common.api.Scope(
-                                            "https://www.googleapis.com/auth/drive.file")))
-                            .build();
-            com.google.android.gms.auth.api.identity.Identity.getAuthorizationClient(this)
-                    .authorize(request)
-                    .addOnSuccessListener(result -> {
-                        if (!result.hasResolution()) {
-                            googleResult(result.getAccessToken(), null);
-                        } else if (!interactive) {
-                            googleResult(null, "sign-in");
-                        } else {
-                            try {
-                                startIntentSenderForResult(result.getPendingIntent().getIntentSender(),
-                                        REQ_GOOGLE, null, 0, 0, 0);
-                            } catch (Throwable t) {
-                                googleResult(null, googleError(t));
-                            }
-                        }
-                    })
-                    .addOnFailureListener(e -> googleResult(null, googleError(e)));
+            getContentResolver().takePersistableUriPermission(uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            drivePrefs().edit().putString("uri", uri.toString()).commit();
+            String name = "MyAccounts-backup.mab";
+            try (android.database.Cursor cursor = getContentResolver().query(uri,
+                    new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                if (cursor != null && cursor.moveToFirst() && cursor.getString(0) != null) {
+                    name = cursor.getString(0);
+                }
+            }
+            String authority = String.valueOf(uri.getAuthority());
+            JSONObject info = new JSONObject();
+            info.put("name", name);
+            info.put("drive", authority.startsWith("com.google.android.apps.docs"));
+            driveResult("pick", true, info.toString());
         } catch (Throwable t) {
-            googleResult(null, googleError(t));
+            driveResult("pick", false, describe(t));
         }
     }
 
-    /** Google Drive access for the encrypted backup. The page only ever gets a short-lived token. */
-    public class NativeGoogle {
+    /**
+     * Writes the already encrypted backup into a file the user chose in the system picker
+     * (normally inside Google Drive). No account, key or Google Cloud project is involved.
+     */
+    public class NativeDrive {
 
         @JavascriptInterface
-        public void authorize(final boolean interactive, final String staleToken) {
+        public void pick(final String suggestedName) {
             if (!isTrustedPage()) {
                 return;
             }
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    if (staleToken != null && staleToken.length() > 0) {
-                        try {
-                            com.google.android.gms.auth.api.identity.Identity
-                                    .getAuthorizationClient(MainActivity.this)
-                                    .clearToken(com.google.android.gms.auth.api.identity.ClearTokenRequest
-                                            .builder().setToken(staleToken).build())
-                                    .addOnCompleteListener(done -> authorizeGoogle(interactive));
-                            return;
-                        } catch (Throwable ignored) {
-                        }
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        intent.setType("application/octet-stream");
+                        intent.putExtra(Intent.EXTRA_TITLE, suggestedName);
+                        startActivityForResult(intent, REQ_DRIVE);
+                    } catch (Throwable t) {
+                        driveResult("pick", false, describe(t));
                     }
-                    authorizeGoogle(interactive);
                 }
             });
+        }
+
+        /** Re-use a backup file that already exists, so syncing never creates a second copy. */
+        @JavascriptInterface
+        public void pickExisting() {
+            if (!isTrustedPage()) {
+                return;
+            }
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        intent.setType("*/*");
+                        startActivityForResult(intent, REQ_DRIVE);
+                    } catch (Throwable t) {
+                        driveResult("pick", false, describe(t));
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void load() {
+            if (!isTrustedPage()) {
+                return;
+            }
+            io.execute(new Runnable() {
+                @Override
+                public void run() {
+                    String saved = drivePrefs().getString("uri", null);
+                    if (saved == null) {
+                        driveResult("load", false, "");
+                        return;
+                    }
+                    File temp = driveTemp();
+                    try (InputStream in = getContentResolver().openInputStream(Uri.parse(saved));
+                         OutputStream out = new FileOutputStream(temp)) {
+                        byte[] buffer = new byte[65536];
+                        int read;
+                        while ((read = in.read(buffer)) > 0) {
+                            out.write(buffer, 0, read);
+                        }
+                    } catch (Throwable t) {
+                        driveResult("load", false, describe(t));
+                        return;
+                    }
+                    driveResult("load", true, String.valueOf(temp.length()));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String read(int offset, int length) {
+            if (!isTrustedPage() || offset < 0 || length <= 0 || length > 1048576) {
+                return "";
+            }
+            try (java.io.RandomAccessFile file = new java.io.RandomAccessFile(driveTemp(), "r")) {
+                int count = (int) Math.min(length, file.length() - offset);
+                if (count <= 0) {
+                    return "";
+                }
+                byte[] buffer = new byte[count];
+                file.seek(offset);
+                file.readFully(buffer);
+                return android.util.Base64.encodeToString(buffer, android.util.Base64.NO_WRAP);
+            } catch (Throwable t) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public boolean begin() {
+            if (!isTrustedPage()) {
+                return false;
+            }
+            File temp = driveTemp();
+            return !temp.exists() || temp.delete();
+        }
+
+        @JavascriptInterface
+        public boolean append(String base64) {
+            if (!isTrustedPage() || base64 == null) {
+                return false;
+            }
+            try (OutputStream out = new FileOutputStream(driveTemp(), true)) {
+                out.write(android.util.Base64.decode(base64, android.util.Base64.DEFAULT));
+                return true;
+            } catch (Throwable t) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public void commit() {
+            if (!isTrustedPage()) {
+                return;
+            }
+            io.execute(new Runnable() {
+                @Override
+                public void run() {
+                    String saved = drivePrefs().getString("uri", null);
+                    File temp = driveTemp();
+                    if (saved == null || temp.length() == 0) {
+                        driveResult("write", false, "\u0627\u062e\u062a\u0627\u0631 \u0645\u0643\u0627\u0646 \u0627\u0644\u0646\u0633\u062e\u0629 \u0645\u0646 \u062c\u062f\u064a\u062f");
+                        return;
+                    }
+                    // "wt" truncates; a plain "w" can leave the tail of a longer old file behind.
+                    try (InputStream in = new FileInputStream(temp);
+                         OutputStream out = getContentResolver().openOutputStream(Uri.parse(saved), "wt")) {
+                        byte[] buffer = new byte[65536];
+                        int read;
+                        while ((read = in.read(buffer)) > 0) {
+                            out.write(buffer, 0, read);
+                        }
+                    } catch (Throwable t) {
+                        driveResult("write", false, "\u0645\u0642\u062f\u0631\u062a\u0634 \u0623\u0643\u062a\u0628 \u0627\u0644\u0645\u0644\u0641: " + describe(t));
+                        return;
+                    }
+                    temp.delete();
+                    driveResult("write", true, "");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void forget() {
+            if (!isTrustedPage()) {
+                return;
+            }
+            String saved = drivePrefs().getString("uri", null);
+            drivePrefs().edit().remove("uri").commit();
+            if (saved != null) {
+                try {
+                    getContentResolver().releasePersistableUriPermission(Uri.parse(saved),
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                } catch (Throwable ignored) {
+                }
+            }
         }
     }
 
@@ -2049,13 +2189,8 @@ public class MainActivity extends FragmentActivity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (requestCode == REQ_GOOGLE) {
-            try {
-                googleResult(com.google.android.gms.auth.api.identity.Identity.getAuthorizationClient(this)
-                        .getAuthorizationResultFromIntent(data).getAccessToken(), null);
-            } catch (Throwable t) {
-                googleResult(null, googleError(t));
-            }
+        if (requestCode == REQ_DRIVE) {
+            drivePicked(resultCode, data);
             return;
         }
         if (requestCode == REQ_FILE_CHOOSER) {
@@ -2131,9 +2266,33 @@ public class MainActivity extends FragmentActivity {
         }
     }
 
+    /** Some phones keep WebView apps at 60 Hz; ask for the fastest mode at the same resolution. */
+    private void preferHighestRefreshRate() {
+        try {
+            android.view.Display display = getWindowManager().getDefaultDisplay();
+            android.view.Display.Mode current = display.getMode();
+            android.view.Display.Mode best = current;
+            for (android.view.Display.Mode mode : display.getSupportedModes()) {
+                if (mode.getPhysicalWidth() == current.getPhysicalWidth()
+                        && mode.getPhysicalHeight() == current.getPhysicalHeight()
+                        && mode.getRefreshRate() > best.getRefreshRate()) {
+                    best = mode;
+                }
+            }
+            android.view.WindowManager.LayoutParams attrs = getWindow().getAttributes();
+            if (attrs.preferredDisplayModeId != best.getModeId()) {
+                attrs.preferredDisplayModeId = best.getModeId();
+                getWindow().setAttributes(attrs);
+            }
+        } catch (Throwable ignored) {
+            // Keeping the system's choice is fine.
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        preferHighestRefreshRate();
         try {
             if (webView != null) {
                 webView.resumeTimers();
