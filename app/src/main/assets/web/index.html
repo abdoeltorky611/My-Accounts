@@ -31,7 +31,7 @@
 window.__maLum=function(c){var m=/^#?([0-9a-f]{6})$/i.exec(String(c||""));if(!m)return null;var n=parseInt(m[1],16),r=(n>>16&255)/255,g=(n>>8&255)/255,b=(n&255)/255,f=function(x){return x<=0.03928?x/12.92:Math.pow((x+0.055)/1.055,2.4)};return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b)};
 (function(){try{var bg="#f7f4ff",raw=null;try{raw=localStorage.getItem("myaccounts.v2")}catch(e){}var st=raw?JSON.parse(raw):null,se=st&&st.settings?st.settings:null,m=se&&se.mode?se.mode:"system",mq=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)"),dark=m==="dark"||(m==="system"&&mq&&mq.matches);if(dark)bg=(se&&se.amoled)?"#000000":"#0f0d1a";try{if(se&&se.themes){var th=null;for(var i=0;i<se.themes.length;i++)if(se.themes[i].id===se.themeId)th=se.themes[i];var pal=th?(dark?th.dark:th.light):null;if(pal&&pal.bg)bg=pal.bg}}catch(e){}document.documentElement.style.backgroundColor=bg;document.documentElement.setAttribute("data-mode",dark?"dark":"light");var cs=document.createElement("style");cs.textContent="html,body{background-color:"+bg+" !important}";(document.head||document.documentElement).appendChild(cs)}catch(e){}})();
 window.__maTx=function(c,surf){if(!c)return void 0;var l=window.__maLum(c),b=window.__maLum(surf);if(l==null||b==null)return c;if(Math.abs(l-b)<0.30)return void 0;return c};</script>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5" />
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover, maximum-scale=5" />
 <meta name="theme-color" content="#f7f4ff" />
 <title>My Accounts</title>
 <style>/* My Accounts — layout tokens, glass surfaces, RTL-safe rows. */
@@ -1947,6 +1947,13 @@ html[dir="ltr"] .ma-app .ma-col .ma-page{animation-name:ma140-out!important}
 html[dir="ltr"][data-nav="back"] .ma-app .ma-col .ma-page{animation-name:ma140-in!important}
 html .no-motion .ma-col .ma-page,html .ma-app.no-motion .ma-col .ma-page{animation:none!important}
 html .ma-app.fast-motion .ma-col .ma-page{animation-duration:.11s!important}
+
+/* 1.41 nothing may widen the page: a wider page makes the phone zoom out, which moves the bar and the background */
+html,body{overflow-x:clip!important}
+.ma-app,.ma-app .ma-col{overflow-x:clip}
+/* the entrance waits for the new page to be drawn once, so its frames are not spent while it is being built */
+html .ma-app .ma-col .ma-page{animation-duration:.28s!important;animation-fill-mode:both!important;animation-play-state:paused!important}
+html .ma-app .ma-col .ma-page[data-go]{animation-play-state:running!important}
 </style>
 </head>
 <body>
@@ -2329,6 +2336,10 @@ document.addEventListener("selectstart",function(e){var t=e.target&&(e.target.no
 var maVhT=0,maVh=0;
 function maVhSet(){maVh=window.innerHeight;document.documentElement.style.setProperty("--ma-vh",maVh+"px")}
 try{maVhSet();window.addEventListener("resize",function(){clearTimeout(maVhT);if(window.innerHeight<maVh)maVhSet();else maVhT=setTimeout(maVhSet,450)})}catch(e){}
+
+/* start a new page's entrance once it has been painted */
+function maGo(){var p=document.querySelector(".ma-col > .ma-page:not([data-go])");if(!p||p.__maGo)return;p.__maGo=1;requestAnimationFrame(function(){requestAnimationFrame(function(){p.setAttribute("data-go","1")})});setTimeout(function(){p.setAttribute("data-go","1")},260)}
+try{new MutationObserver(maGo).observe(document.documentElement,{childList:!0,subtree:!0});maGo()}catch(e){document.documentElement.classList.add("ma-nogo")}
 
 // ---- Google Drive backup through the Android file picker (no Google Cloud) ----
 var MA_DRV="myaccounts.drivefile",maDrvWait={},maDrvBusy=0,maDrvTimer=0,maDrvMsg="",maDrvPaint=null;
