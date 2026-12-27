@@ -207,6 +207,8 @@ public class MainActivity extends FragmentActivity {
                 @Override
                 public void onPageCommitVisible(WebView view, String url) {
                     lastKnownUrl = url;
+                    // the first screen is often ready before every resource has finished loading
+                    dismissSplashWhenDrawn(view);
                 }
 
                 @Override
