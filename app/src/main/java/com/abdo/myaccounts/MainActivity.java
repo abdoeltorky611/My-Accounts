@@ -88,7 +88,7 @@ public class MainActivity extends FragmentActivity {
     private static final int IMAGE_MAX_CHARS = 40000000;
     private static final int FILE_MAX_CHARS = 64000000;
     private static final long CACHE_MAX_AGE_MS = 60L * 60L * 1000L;
-    private static final int SPLASH_MAX_MS = 8000;
+    private static final int SPLASH_MAX_MS = 3000;
 
     /** Shown only if the bundled page itself fails to load, which would mean a broken build. */
     private static final String ERROR_HTML =
@@ -391,7 +391,7 @@ public class MainActivity extends FragmentActivity {
         if (splash == null || view == null) {
             return;
         }
-        view.evaluateJavascript("!!document.querySelector('[class^=\'ma-\']')",
+        view.evaluateJavascript("!!document.querySelector('.ma-app')",
                 new android.webkit.ValueCallback<String>() {
                     @Override
                     public void onReceiveValue(String value) {
