@@ -42,7 +42,6 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
-import android.widget.ProgressBar;
 import android.widget.Toast;
 
 import androidx.biometric.BiometricManager;
@@ -315,6 +314,9 @@ public class MainActivity extends FragmentActivity {
                 webView.loadUrl(HOME_URL);
             }
             root.postDelayed(splashTimeout, SPLASH_MAX_MS);
+            // Watch for the first screen from the start instead of waiting for the page to
+            // finish loading.
+            dismissSplashWhenDrawn(webView);
         } catch (Throwable t) {
             dismissSplash();
         }
@@ -369,12 +371,6 @@ public class MainActivity extends FragmentActivity {
             FrameLayout.LayoutParams iconParams =
                     new FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER);
             overlay.addView(icon, iconParams);
-            int spinnerSize = (int) (26 * density);
-            ProgressBar spinner = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
-            FrameLayout.LayoutParams spinnerParams =
-                    new FrameLayout.LayoutParams(spinnerSize, spinnerSize, Gravity.CENTER);
-            spinnerParams.topMargin = iconSize + (int) (20 * density);
-            overlay.addView(spinner, spinnerParams);
             container.addView(overlay, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT));
@@ -407,7 +403,7 @@ public class MainActivity extends FragmentActivity {
                                 public void run() {
                                     dismissSplashWhenDrawn(view);
                                 }
-                            }, 100);
+                            }, 32);
                         }
                     }
                 });
@@ -423,7 +419,7 @@ public class MainActivity extends FragmentActivity {
             @Override
             public void run() {
                 try {
-                    view.animate().alpha(0f).setDuration(160).withEndAction(new Runnable() {
+                    view.animate().alpha(0f).setDuration(80).withEndAction(new Runnable() {
                         @Override
                         public void run() {
                             try {
