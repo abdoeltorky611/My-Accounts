@@ -77,7 +77,7 @@ public class MainActivity extends FragmentActivity {
     private static final String HOME_URL = "https://abdoeltorky611.github.io/my-accounts-preview/";
     private static final String HOME_HOST = "abdoeltorky611.github.io";
     private static final String HOME_PATH = "/my-accounts-preview/";
-    private static final String BG = "#F7F4FF";
+    private static final String BG = "#FFFFFF";
     private static final String BRIDGE_NAME = "MyAccountsNative";
     private static final String BIO_NAME = "NativeBio";
     private static final String PROVIDER_SUFFIX = ".fileprovider";
@@ -126,6 +126,7 @@ public class MainActivity extends FragmentActivity {
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor(BG));
         setContentView(root);
+        paintBars(Color.parseColor(BG));
 
         buildSplash(root);
 
@@ -356,6 +357,29 @@ public class MainActivity extends FragmentActivity {
                     createWebView();
                 }
             });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** One colour from top to bottom; dark icons on light colours, light icons on dark ones. */
+    private void paintBars(int color) {
+        try {
+            android.view.Window window = getWindow();
+            window.setStatusBarColor(color);
+            window.setNavigationBarColor(color);
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                window.setStatusBarContrastEnforced(false);
+                window.setNavigationBarContrastEnforced(false);
+            }
+            boolean light = (Color.red(color) * 299 + Color.green(color) * 587
+                    + Color.blue(color) * 114) / 1000 > 150;
+            View decor = window.getDecorView();
+            int flags = decor.getSystemUiVisibility();
+            int mask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                mask |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            decor.setSystemUiVisibility(light ? (flags | mask) : (flags & ~mask));
         } catch (Throwable ignored) {
         }
     }
@@ -1236,6 +1260,20 @@ public class MainActivity extends FragmentActivity {
          * Draws the page on the CPU instead of the GPU. Used on screens full of cards, where some
          * phones leave parts of the cards undrawn.
          */
+        /** The page tells us its background so the status and navigation bars match it. */
+        @JavascriptInterface
+        public void setBars(final String hex) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        paintBars(Color.parseColor(hex));
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        }
+
         @JavascriptInterface
         public void setSoftRender(final boolean on) {
             runOnUiThread(new Runnable() {
