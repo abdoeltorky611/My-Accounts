@@ -35,19 +35,23 @@ jobs:
             echo "KEYSTORE_PATH=$RUNNER_TEMP/myaccounts.jks" >> "$GITHUB_ENV"
             echo "Signing key restored: every build shares one signature, so updates install over each other."
           else
-            echo "::warning::No KEYSTORE_B64 secret. This build uses the runner's throwaway debug key and cannot update an existing install."
+            echo "::error::No KEYSTORE_B64 secret. A release build cannot be signed without it."
+            exit 1
           fi
 
-      - name: Build debug APK
+      - name: Build release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          gradle assembleRelease --no-daemon --stacktrace
+          # not debuggable, same signing key; the file keeps its old name so the download link still works
+          cp app/build/outputs/apk/release/app-release.apk app-debug.apk
 
       - name: Upload APK as run artifact
         uses: actions/upload-artifact@v4
         with:
-          name: My-Accounts-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: My-Accounts-apk
+          path: app-debug.apk
           if-no-files-found: error
 
       - name: Attach APK to the latest release
@@ -58,6 +62,6 @@ jobs:
           body: |
             احدث نسخة مبنية اوتوماتيك من GitHub Actions.
             Commit: ${{ github.sha }}
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: app-debug.apk
           fail_on_unmatched_files: true
           make_latest: true
