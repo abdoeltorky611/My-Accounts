@@ -14,8 +14,8 @@ android {
         applicationId "com.abdo.myaccounts"
         minSdk 24
         targetSdk 34
-        versionCode 52
-        versionName "1.52"
+        versionCode 53
+        versionName "1.53"
     }
 
     if (hasKeystore) {
