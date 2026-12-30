@@ -2218,6 +2218,9 @@ public class MainActivity extends FragmentActivity {
         if (name.endsWith(".png")) {
             return "image/png";
         }
+        if (name.endsWith(".woff2")) {
+            return "font/woff2";
+        }
         if (name.endsWith(".webmanifest")) {
             return "application/manifest+json";
         }
