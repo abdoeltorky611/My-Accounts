@@ -971,18 +971,54 @@ public class MainActivity extends FragmentActivity {
         }
     }
 
-    /** Returns null on success. "wt" truncates; a plain "w" can leave the tail of an older file. */
+    private static final String GONE = "GONE";
+
+    /**
+     * Returns null on success, GONE when the chosen file was moved or deleted, otherwise the reason.
+     * "wt" truncates; a plain "w" can leave the tail of an older file. The result is read back so a
+     * cut-off copy is never reported as saved.
+     */
     private String writeBackup(File temp, String target) {
-        try (InputStream in = new FileInputStream(temp);
-             OutputStream out = getContentResolver().openOutputStream(Uri.parse(target), "wt")) {
+        Uri uri = Uri.parse(target);
+        String problem = null;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                try (InputStream in = new FileInputStream(temp);
+                     OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                    byte[] buffer = new byte[65536];
+                    int read;
+                    while ((read = in.read(buffer)) > 0) {
+                        out.write(buffer, 0, read);
+                    }
+                    out.flush();
+                }
+            } catch (java.io.FileNotFoundException e) {
+                return GONE;
+            } catch (Throwable t) {
+                problem = describe(t);
+                continue;
+            }
+            long written = readBackLength(uri);
+            if (written < 0 || written == temp.length()) {
+                return null;
+            }
+            problem = written + " / " + temp.length();
+        }
+        return problem;
+    }
+
+    /** Length of what is stored, or -1 when the provider will not let us read it back. */
+    private long readBackLength(Uri uri) {
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
             byte[] buffer = new byte[65536];
+            long total = 0;
             int read;
             while ((read = in.read(buffer)) > 0) {
-                out.write(buffer, 0, read);
+                total += read;
             }
-            return null;
+            return total;
         } catch (Throwable t) {
-            return describe(t);
+            return -1;
         }
     }
 
@@ -1134,14 +1170,26 @@ public class MainActivity extends FragmentActivity {
                     String problem = writeBackup(temp, saved);
                     String second = drivePrefs().getString("uri2", null);
                     String secondProblem = second == null ? null : writeBackup(temp, second);
+                    String note = "";
+                    if (GONE.equals(problem) && second != null && secondProblem == null) {
+                        // the first file is gone but the other one is saved: it becomes the main file
+                        releaseBackup("uri");
+                        drivePrefs().edit().putString("uri", second).remove("uri2").commit();
+                        problem = null;
+                        note = "PROMOTED";
+                    } else if (problem == null && GONE.equals(secondProblem)) {
+                        releaseBackup("uri2");
+                        secondProblem = null;
+                        note = "COPYGONE";
+                    }
                     if (problem != null || secondProblem != null) {
-                        driveResult("write", false, problem != null
-                                ? "\u0645\u0642\u062f\u0631\u062a\u0634 \u0623\u0643\u062a\u0628 \u0627\u0644\u0645\u0644\u0641 \u0627\u0644\u0623\u0633\u0627\u0633\u064a: " + problem
-                                : "\u0645\u0642\u062f\u0631\u062a\u0634 \u0623\u0643\u062a\u0628 \u0627\u0644\u0646\u0633\u062e\u0629 \u0627\u0644\u062a\u0627\u0646\u064a\u0629: " + secondProblem);
+                        driveResult("write", false, GONE.equals(problem) ? GONE
+                                : "\u0627\u0644\u0645\u0644\u0641 \u0645\u0627 \u0627\u062a\u0643\u062a\u0628\u0634 \u0643\u0627\u0645\u0644\u060c \u062d\u0627\u0648\u0644 \u062a\u0627\u0646\u064a: "
+                                        + (problem != null ? problem : secondProblem));
                         return;
                     }
                     temp.delete();
-                    driveResult("write", true, "");
+                    driveResult("write", true, note);
                 }
             });
         }
