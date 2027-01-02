@@ -2816,7 +2816,7 @@ function maPeekUrl(v){var k=maKeyOf(v);if(!k)return v;var m=maCache.get(k);if(m&
 function maRtl(){return document.documentElement.dir==="rtl"}
 function maSide(d,w){return(d===1)===maRtl()?-w:w}
 function maGhost(img,url){var g=document.createElement("img");g.className="ma-peek";g.alt="";g.decoding="sync";g.src=url;var s=g.style;s.left=img.offsetLeft+"px";s.top=img.offsetTop+"px";s.width=img.offsetWidth+"px";s.height=img.offsetHeight+"px";img.parentNode.appendChild(g);return g}
-function maDrag(img,dx){if(img.__maFin)img.__maFin();var G=img.__maG,W=img.parentNode.clientWidth;if(!G){G=img.__maG={};[1,-1].forEach(function(d){var u=img.__maPeek&&img.__maPeek(d);if(u!=null)G[d]={el:u?maGhost(img,u):null}})}
+function maDrag(img,dx){if(img.__maFin)img.__maFin();if(img.__maClean)img.__maClean();var G=img.__maG,W=img.parentNode.clientWidth;if(!G){G=img.__maG={};[1,-1].forEach(function(d){var u=img.__maPeek&&img.__maPeek(d);if(u!=null)G[d]={el:u?maGhost(img,u):null}})}
 var d=(dx>0)===maRtl()?1:-1,x=G[d]?dx:dx*.3;img.style.transform="translate3d("+x+"px,0,0)";[1,-1].forEach(function(k){var n=G[k]&&G[k].el;if(n)n.style.transform="translate3d("+(x+maSide(k,W))+"px,0,0)"})}
 function maDrop(img,gx,ok,dt){var G=img.__maG;if(!G){img.style.transform="";return}var W=img.parentNode.clientWidth,d=(gx>0)===maRtl()?1:-1,go=ok&&!!G[d]&&(Math.abs(gx)>Math.min(60,W*.18)||(Math.abs(gx)>24&&dt<260)),from=img.style.transform||"translate3d(0,0,0)",to=go?-maSide(d,W):0,opt={duration:go?240:200,easing:"cubic-bezier(.25,.8,.35,1)",fill:"forwards"},anims=[];
 var clear=function(){[1,-1].forEach(function(k){var n=G[k]&&G[k].el;if(n)n.remove()});if(img.__maG===G)img.__maG=null};
@@ -2824,11 +2824,18 @@ img.__maG=null;if(!img.animate){img.style.transform="";img.__maG=G;clear();if(go
 anims.push(img.animate([{transform:from},{transform:"translate3d("+to+"px,0,0)"}],opt));
 [1,-1].forEach(function(k){var n=G[k]&&G[k].el;if(n)anims.push(n.animate([{transform:n.style.transform},{transform:"translate3d("+(to+maSide(k,W))+"px,0,0)"}],opt))});
 var ended=!1,fin=function(){if(ended)return;ended=!0;img.__maFin=null;var keep=go&&G[d].el;[1,-1].forEach(function(k){var n=G[k]&&G[k].el;if(n&&n!==keep)n.remove()});
-if(keep){anims.forEach(function(a){a.cancel()});keep.getAnimations&&keep.getAnimations().forEach(function(a){a.cancel()});keep.style.transform="none";img.style.transform="";img.__maSwipe(d);var off=function(){keep.remove()};setTimeout(off,400);requestAnimationFrame(function(){requestAnimationFrame(function(){(img.decode?img.decode():Promise.resolve()).then(off,off)})})}
-else{anims.forEach(function(a){a.cancel()});img.style.transform="";if(go)img.__maSwipe(d)}};
+anims.forEach(function(a){a.cancel()});
+if(keep){keep.style.transform="none";maTurn(img,keep,d)}else{img.style.transform="";if(go)img.__maSwipe(d)}};
 img.__maFin=fin;anims[0].onfinish=fin;setTimeout(fin,opt.duration+80)}
 function maShownRect(img){var b=img.getBoundingClientRect(),nw=img.naturalWidth,nh=img.naturalHeight;if(!nw||!nh)return null;var k=Math.min(b.width/nw,b.height/nh);return{w:nw*k,x:b.left+b.width/2,y:b.top+b.height/2}}
 function maBare(img){var sc=img.closest(".ma-photo-screen");if(!sc)return;var zoom=/scale\((?!1\))/.test(img.style.transform),a=zoom?null:maShownRect(img);sc.classList.toggle("is-bare");if(!a||!img.animate)return;var b=maShownRect(img);if(!b)return;img.animate([{transform:"translate("+(a.x-b.x)+"px,"+(a.y-b.y)+"px) scale("+(a.w/b.w)+")"},{transform:"none"}],{duration:240,easing:"cubic-bezier(.25,.8,.35,1)"})}
+
+/* the old picture stays hidden under the arriving one until the new source is really drawn, so the two never show together */
+function maTurn(img,cover,d){var old=img.getAttribute("src"),t0=Date.now(),over=!1;
+img.style.opacity="0";img.style.transform="";
+var clean=function(){if(over)return;over=!0;img.__maClean=null;img.style.opacity="";cover.remove()};img.__maClean=clean;
+img.__maSwipe(d);
+(function wait(){if(over)return;var now=img.getAttribute("src");if((now&&now!==old&&img.complete&&img.naturalWidth)||Date.now()-t0>900){requestAnimationFrame(clean);return}requestAnimationFrame(wait)})()}
 
 // ---- Google Drive backup through the Android file picker (no Google Cloud) ----
 var MA_DRV="myaccounts.drivefile",maDrvWait={},maDrvBusy=0,maDrvTimer=0,maDrvMsg="",maDrvPaint=null;
