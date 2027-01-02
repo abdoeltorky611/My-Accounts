@@ -64,6 +64,7 @@ import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -1427,6 +1428,101 @@ public class MainActivity extends FragmentActivity {
                 return dispatch("saveImage", dataUrl, filename);
             } catch (Throwable t) {
                 reportThrown("saveImage", t);
+                return false;
+            }
+        }
+
+        private final ArrayList<Uri> shareBatch = new ArrayList<>();
+
+        /** One picture of a multi-selection. 1 written and verified, 0 failed, -1 permission asked. */
+        @JavascriptInterface
+        public int saveImageSync(String dataUrl, String filename) {
+            try {
+                if (!isTrustedPage() || dataUrl == null || dataUrl.length() > IMAGE_MAX_CHARS
+                        || !dataUrl.startsWith("data:image/")) {
+                    return 0;
+                }
+                if (Build.VERSION.SDK_INT < 29
+                        && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},
+                                    REQ_WRITE_STORAGE);
+                        }
+                    });
+                    return -1;
+                }
+                Decoded decoded = decodeDataUrl(dataUrl, filename, false);
+                if (decoded == null) {
+                    return 0;
+                }
+                String failure = Build.VERSION.SDK_INT >= 29
+                        ? tryMediaStore(decoded, "saveImage", false, Environment.DIRECTORY_PICTURES + "/" + ALBUM)
+                        : writeLegacy(decoded, "saveImage", Environment.DIRECTORY_PICTURES);
+                return failure == null ? 1 : 0;
+            } catch (Throwable t) {
+                return 0;
+            }
+        }
+
+        @JavascriptInterface
+        public synchronized void shareBegin() {
+            shareBatch.clear();
+        }
+
+        @JavascriptInterface
+        public synchronized boolean shareAdd(String dataUrl, String filename) {
+            try {
+                if (!isTrustedPage() || dataUrl == null || dataUrl.length() > IMAGE_MAX_CHARS
+                        || !dataUrl.startsWith("data:image/")) {
+                    return false;
+                }
+                Decoded decoded = decodeDataUrl(dataUrl, filename, false);
+                if (decoded == null) {
+                    return false;
+                }
+                File file = writeToCache(decoded);
+                shareBatch.add(FileProvider.getUriForFile(MainActivity.this,
+                        getPackageName() + PROVIDER_SUFFIX, file));
+                return true;
+            } catch (Throwable t) {
+                return false;
+            }
+        }
+
+        /** Hands every picture added since shareBegin to one system share sheet. */
+        @JavascriptInterface
+        public synchronized boolean shareSend() {
+            if (!isTrustedPage() || shareBatch.isEmpty()) {
+                return false;
+            }
+            try {
+                Intent send = new Intent(Intent.ACTION_SEND_MULTIPLE);
+                send.setType("image/*");
+                send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, new ArrayList<>(shareBatch));
+                ClipData clip = ClipData.newRawUri(null, shareBatch.get(0));
+                for (int i = 1; i < shareBatch.size(); i++) {
+                    clip.addItem(new ClipData.Item(shareBatch.get(i)));
+                }
+                send.setClipData(clip);
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                final Intent chooser = Intent.createChooser(send,
+                        "\u0645\u0634\u0627\u0631\u0643\u0629 \u0627\u0644\u0635\u0648\u0631");
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            startActivity(chooser);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                });
+                shareBatch.clear();
+                return true;
+            } catch (Throwable t) {
                 return false;
             }
         }
